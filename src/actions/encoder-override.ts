@@ -120,8 +120,6 @@ export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
       radioConnected,
       value: showValue ? value : undefined,
       showValue,
-      largeValue: functionInfo?.parameter === "pinnedFrequencyValue" ||
-        ["main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"].includes(settings.function || ""),
       disabled,
       error: false
     });

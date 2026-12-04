@@ -66,9 +66,9 @@ export function powerSvg(value: number | null, options: { active: boolean; unava
   </svg>`;
 }
 
-export function encoderSvg(name: string, options: { active: boolean; unavailable: boolean; connected: boolean; radioConnected: boolean; value?: string; showValue?: boolean; largeValue?: boolean; disabled?: boolean; error: boolean }): string {
+export function encoderSvg(name: string, options: { active: boolean; unavailable: boolean; connected: boolean; radioConnected: boolean; value?: string; showValue?: boolean; disabled?: boolean; error: boolean }): string {
   const border = options.error ? "#d94a4a" : !options.connected || !options.radioConnected ? "#7a7f87" : options.active ? "#4a91ff" : "#3a3f46";
-  const maxFontSize = options.largeValue ? 30 : 24;
+  const maxFontSize = 30;
   const displayValue = options.showValue === false ? undefined : options.value?.trim() || "-";
   const valueFontSize = displayValue ? Math.min(maxFontSize, maxFontSize * 118 / Math.max(118, textWidth(displayValue, maxFontSize))) : maxFontSize;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">

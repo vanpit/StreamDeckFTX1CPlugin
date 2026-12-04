@@ -59,11 +59,22 @@ test("long unbroken names wrap without losing text and escape XML", () => {
   expect(lines.every((line) => line.y >= 24 && line.y <= 116)).toBe(true);
 });
 
-test("encoder values fit callsigns with prefixes and suffixes and retain the encoder glyph", () => {
-  const svg = encoderSvg("PINS", { ...connected, active: true, value: "EA8/SP8KAF/P", largeValue: true });
+test("encoder values fit callsigns with prefixes and suffixes and retain the encoder glyph", async () => {
+  const svg = encoderSvg("PINS", { ...connected, active: true, value: "EA8/SP8KAF/P" });
   const valueSize = svg.match(/font-size="([\d.]+)"[^>]*fill="#8bbcff"/);
   expect(Number(valueSize?.[1])).toBeLessThan(30);
   expect(svg).toContain(">EA8/SP8KAF/P</text>");
+  const { data, info } = await sharp(Buffer.from(svg)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const valuePixels: number[] = [];
+  for (let y = 78; y < 120; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const index = (y * info.width + x) * info.channels;
+      if (data[index] > 100 && data[index + 2] > 170 && data[index + 2] > data[index] * 1.3) valuePixels.push(x);
+    }
+  }
+  expect(valuePixels.length).toBeGreaterThan(0);
+  expect(Math.min(...valuePixels)).toBeGreaterThanOrEqual(10);
+  expect(Math.max(...valuePixels)).toBeLessThan(134);
   expect(svg).not.toContain('<circle cx="72" cy="127" r="7"');
   expect(svg).not.toContain("M72 121V127L77 130");
   expect(svg).toContain('stroke="#4a91ff"');

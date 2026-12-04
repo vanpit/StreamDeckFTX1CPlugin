@@ -73,9 +73,9 @@ test.each([
   const label = [...image(key).matchAll(/fill="#e8edf3">([^<]+)<\/text>/g)].map(match => match[1]).join(" ");
   expect(label).toBe(name);
   expect(image(key)).toContain(`>${value}</text>`);
-  if (["main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"].includes(id)) {
+  if (["sub.squelch", "tx.power", "main.volume", "future"].includes(id)) {
     const valueSize = image(key).match(/font-size="([\d.]+)"[^>]*fill="#(?:8bbcff|7a8796)"/);
-    expect(Number(valueSize?.[1])).toBeGreaterThan(24);
+    expect(Number(valueSize?.[1])).toBe(30);
   }
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });

@@ -64,7 +64,7 @@ For Encoder Override:
 
 1. Select an encoder function discovered from FTX1Control.
 2. Optionally set a display name.
-3. Enable or disable current-value display. The discovered parameter metadata links each function to its value and optional unit in the radio state. Numeric and text values are displayed as provided by FTX1Control. Pinned Frequency Selection shows the selected pin's callsign or, when absent, its MHz display value; when no pin is selected or the list is empty, only PINS is shown. NB and DNR values are dimmed when the function is off; the blue border independently marks the active temporary encoder assignment.
+3. Enable or disable current-value display. The discovered parameter metadata links each function to its value and optional unit in the radio state. Numeric and text values are displayed as provided by FTX1Control. All encoder values use the same font size, reduced when needed to fit. Pinned Frequency Selection shows the selected pin's callsign or, when absent, its MHz display value; when no pin is selected or the list is empty, only PINS is shown. NB and DNR values are dimmed when the function is off; the blue border independently marks the active temporary encoder assignment.
 
 The encoder list is discovered from FTX1Control; use **Refresh available functions** to refresh availability. A cached list can be shown while disconnected.
 
