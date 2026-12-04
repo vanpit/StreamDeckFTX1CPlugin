@@ -1,0 +1,12 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="inspector.css"></head>
+<body data-action="encoder">
+  <label>Encoder function <select id="function"></select></label>
+  <button id="refreshFunctions" type="button">Refresh available functions</button>
+  <p id="stale" class="note"></p>
+  <label>Display name (optional) <input id="displayName"></label>
+  <label><input id="showValue" type="checkbox"> Show current value when available</label>
+  <p class="note">The protocol currently exposes the value only for transmit power.</p>
+  <div id="diagnostics"></div>
+  <script src="inspector.js"></script>
+</body></html>

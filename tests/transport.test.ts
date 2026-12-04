@@ -1,0 +1,105 @@
+import { WebSocketServer } from "ws";
+import { FtxTransport } from "../src/transport";
+import { SharedRadioState } from "../src/state";
+
+jest.mock("@elgato/streamdeck", () => ({
+  __esModule: true,
+  default: { logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }
+}));
+
+const ids = ["tx.power", "main.volume", "sub.volume", "main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"];
+const functions = ids.map((id) => ({ id, name: id, category: "test", available: true, parameter: null }));
+
+describe("FTX1Control transport against protocol simulator", () => {
+  let server: WebSocketServer;
+  let transport: FtxTransport;
+  let state: SharedRadioState;
+  let messages: Record<string, unknown>[];
+  let mode: "success" | "reject" | "terminal-failure" | "silent";
+
+  beforeEach(async () => {
+    messages = [];
+    mode = "success";
+    state = new SharedRadioState();
+    transport = new FtxTransport(state);
+    server = new WebSocketServer({ port: 0 });
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    server.on("connection", (socket) => {
+      socket.on("message", (raw) => {
+        const message = JSON.parse(raw.toString()) as Record<string, unknown>;
+        messages.push(message);
+        const reply = (payload: Record<string, unknown>) => socket.send(JSON.stringify({ protocolVersion: "1.0", ...payload }));
+        if (message.type === "hello") {
+          reply({ type: "hello.ack", sessionId: "test" });
+          reply({ type: "state", data: { radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100 } });
+        } else if (message.type === "get.encoderFunctions") {
+          reply({ type: "response", requestId: message.requestId, success: true, data: { functions } });
+        } else if (message.type === "command") {
+          if (mode === "silent") {
+            return;
+          } else if (mode === "reject") {
+            reply({ type: "response", requestId: message.requestId, success: false, error: { code: "radio_disconnected", message: "Radio is disconnected" } });
+          } else if (message.command === "tx.power.set") {
+            reply({ type: "response", requestId: message.requestId, success: true, data: { status: "accepted" } });
+            reply({ type: "command.result", requestId: message.requestId, success: mode !== "terminal-failure",
+              ...(mode === "terminal-failure" ? { error: { code: "power_not_applied", message: "Not confirmed" } } : { data: { txPowerWatts: message.value } }) });
+          } else {
+            reply({ type: "response", requestId: message.requestId, success: true, data: { status: "active", function: message.value } });
+          }
+        }
+      });
+    });
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Missing test server address");
+    transport.connect(`ws://127.0.0.1:${address.port}/radio`);
+    await waitFor(() => state.isSynchronized() && state.getEncoderFunctions().length === ids.length);
+  });
+
+  afterEach(async () => {
+    transport.stop();
+    for (const client of server.clients) client.terminate();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  test("handshake and actual nested discovery response update state", () => {
+    expect(messages[0]).toMatchObject({ type: "hello", protocolVersion: "1.0" });
+    expect(state.getSnapshot()?.txPowerWatts).toBe(25);
+    expect(state.getEncoderFunctions()).toEqual(functions);
+  });
+
+  test.each([5, 10, 15, 20, 25, 30, 40, 50, 100])("sends integer %i W and waits for terminal result", async (value) => {
+    const result = await transport.request("command", { command: "tx.power.set", value });
+    expect(result).toMatchObject({ type: "command.result", success: true, data: { txPowerWatts: value } });
+    expect(messages.at(-1)).toMatchObject({ type: "command", protocolVersion: "1.0", command: "tx.power.set", value });
+    expect(typeof messages.at(-1)?.requestId).toBe("string");
+    expect(state.getSnapshot()?.txPowerWatts).toBe(25);
+  });
+
+  test.each(ids)("sends encoder function %s unchanged", async (value) => {
+    const result = await transport.request("command", { command: "encoder.override.set", value });
+    expect(result).toMatchObject({ type: "response", success: true, data: { status: "active", function: value } });
+    expect(messages.at(-1)).toMatchObject({ command: "encoder.override.set", value });
+  });
+
+  test.each(["reject", "terminal-failure"] as const)("propagates %s errors with code", async (failure) => {
+    mode = failure;
+    await expect(transport.request("command", { command: "tx.power.set", value: 25 })).rejects.toThrow(
+      failure === "reject" ? "radio_disconnected: Radio is disconnected" : "power_not_applied: Not confirmed"
+    );
+    expect(transport.getDiagnostics().lastError).toContain(failure === "reject" ? "radio_disconnected" : "power_not_applied");
+  });
+
+  test("times out without treating an unanswered command as successful", async () => {
+    mode = "silent";
+    await expect(transport.request("command", { command: "tx.power.set", value: 25 }, 30)).rejects.toThrow("timed out");
+    expect(transport.getDiagnostics().lastError).toContain("timed out");
+  });
+});
+
+async function waitFor(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Timed out waiting for simulator synchronization");
+}

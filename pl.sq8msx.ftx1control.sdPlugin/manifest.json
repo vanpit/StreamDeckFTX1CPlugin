@@ -1,0 +1,67 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "pl.sq8msx.ftx1control",
+  "Name": "FTX1Control",
+  "Version": "1.0.0.0",
+  "Author": "SQ8MSX",
+  "Description": "Controls a Yaesu FTX-1 radio through FTX1Control.",
+  "Icon": "imgs/plugin",
+  "Category": "FTX1Control",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "PropertyInspectorPath": "ui/property-inspector.html",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "Nodejs": {
+    "Version": "24",
+    "Debug": "enabled"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "pl.sq8msx.ftx1control.radio-command",
+      "Name": "Radio Command",
+      "Tooltip": "Send an FTX1Control radio command.",
+      "Icon": "imgs/radio-command",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/radio-command.html",
+      "States": [
+        {
+          "Image": "imgs/radio-command",
+          "TitleAlignment": "bottom",
+          "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "UUID": "pl.sq8msx.ftx1control.encoder-override",
+      "Name": "Encoder Override",
+      "Tooltip": "Temporarily assign an FTX1Control encoder function.",
+      "Icon": "imgs/encoder-override",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/encoder-override.html",
+      "States": [
+        {
+          "Image": "imgs/encoder-override",
+          "TitleAlignment": "bottom",
+          "ShowTitle": true
+        }
+      ]
+    }
+  ]
+}

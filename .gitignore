@@ -1,0 +1,7 @@
+node_modules/
+dist/
+pl.sq8msx.ftx1control.sdPlugin/bin/
+pl.sq8msx.ftx1control.sdPlugin/logs/
+*.log
+*.js.map
+.DS_Store

@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { background:#2d2d2d; color:#ddd; font:12px Arial,sans-serif; margin:0; padding:12px; }
+    label { display:block; margin-bottom:8px; } input { box-sizing:border-box; width:100%; padding:7px; }
+    .status { display:flex; gap:8px; margin-top:10px; } .dot { padding:5px 8px; border-radius:10px; background:#777; }
+    .dot.ok { background:#2e9f5b; } .dot.off { background:#777; }
+  </style>
+</head>
+<body>
+  <label>FTX1Control WebSocket address
+    <input id="serverUrl" value="ws://127.0.0.1:18765/radio">
+  </label>
+  <button id="save" type="button">Save and reconnect</button>
+  <div class="status">
+    <span id="appStatus" class="dot off">Application: unknown</span>
+    <span id="radioStatus" class="dot off">Radio: unknown</span>
+  </div>
+  <script>
+    let websocket, uuid, actionInfo;
+    window.connectElgatoStreamDeckSocket = function(inPort, inUuid, inRegisterEvent, inInfo, inActionInfo) {
+      uuid=inUuid; actionInfo=JSON.parse(inActionInfo);
+      websocket=new WebSocket("ws://127.0.0.1:"+inPort);
+      websocket.onopen=()=> {
+        websocket.send(JSON.stringify({event:inRegisterEvent,uuid:inUuid}));
+        websocket.send(JSON.stringify({event:"sendToPlugin",action:actionInfo.action,context:uuid,payload:{event:"get-config"}}));
+      };
+      websocket.onmessage=(e)=>{
+        const msg=JSON.parse(e.data);
+        if(msg.event==="sendToPropertyInspector" && msg.payload?.event==="config") {
+          document.getElementById("serverUrl").value=msg.payload.serverUrl||"ws://127.0.0.1:18765/radio";
+          setStatus("appStatus","Application",msg.payload.diagnostics?.websocket==="connected");
+          setStatus("radioStatus","Radio",msg.payload.radioConnected);
+        }
+      };
+    };
+    function setStatus(id,label,ok) {
+      const el=document.getElementById(id); el.textContent=label+": "+(ok?"connected":"disconnected"); el.className="dot "+(ok?"ok":"off");
+    }
+    document.getElementById("save").onclick=()=>{
+      websocket.send(JSON.stringify({event:"sendToPlugin",action:actionInfo.action,context:uuid,payload:{event:"set-server-url",serverUrl:document.getElementById("serverUrl").value}}));
+    };
+  </script>
+</body>
+</html>

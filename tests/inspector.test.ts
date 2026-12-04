@@ -1,0 +1,96 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { runInNewContext } from "node:vm";
+
+class Element {
+  value = "";
+  checked = false;
+  textContent = "";
+  innerHTML = "";
+  options: Option[] = [];
+  onchange?: () => void;
+  onclick?: () => void;
+  add(option: Option) { this.options.push(option); }
+  replaceChildren(...options: Option[]) { this.options = options; }
+}
+class Option {
+  constructor(public text: string, public value: string) {}
+}
+
+function inspector(kind: "radio" | "encoder", settings: object) {
+  const ids = ["diagnostics", "function", "value", "displayName", "showValue", "stale", "serverUrl", "saveServer", "refreshFunctions",
+    "websocketStatus", "radioStatus", "protocolVersion", "lastCommand", "lastResponse", "lastError"];
+  const elements = Object.fromEntries(ids.map((id) => [id, new Element()]));
+  const html = readFileSync(join(process.cwd(), "pl.sq8msx.ftx1control.sdPlugin", "ui", "radio-command.html"), "utf8");
+  for (const match of html.matchAll(/<option value="(\d+)">(\d+) W<\/option>/g)) elements.value.add(new Option(`${match[2]} W`, match[1]));
+  const document = { body: { dataset: { action: kind } }, getElementById: (id: string) => elements[id], activeElement: null };
+  const sent: Record<string, unknown>[] = [];
+  class Socket {
+    onopen?: () => void;
+    onmessage?: (event: { data: string }) => void;
+    constructor(_url: string) { socket = this; }
+    send(json: string) { sent.push(JSON.parse(json)); }
+  }
+  let socket: Socket;
+  const window: { connectElgatoStreamDeckSocket?: (...args: string[]) => void } = {};
+  const script = readFileSync(join(process.cwd(), "pl.sq8msx.ftx1control.sdPlugin", "ui", "inspector.js"), "utf8");
+  runInNewContext(script, { document, window, WebSocket: Socket, Option });
+  window.connectElgatoStreamDeckSocket!("1234", "ui-id", "registerPropertyInspector", "{}", JSON.stringify({
+    action: `pl.sq8msx.ftx1control.${kind}`, context: "instance-1", payload: { settings }
+  }));
+  socket!.onopen!();
+  return { elements, sent, receive: (message: object) => socket!.onmessage!({ data: JSON.stringify(message) }) };
+}
+
+test.each([5, 10, 15, 20, 25, 30, 50, 100])("inspector saves selected %i W as a number for the action instance", (value) => {
+  const ui = inspector("radio", { function: "tx.power.set", value: 25, displayName: "Custom" });
+  ui.receive({ event: "didReceiveSettings", payload: { settings: { function: "tx.power.set", value: 25, displayName: "Custom" } } });
+  ui.elements.value.value = String(value);
+  ui.elements.value.onchange!();
+  expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", context: "ui-id", payload: { function: "tx.power.set", value, displayName: "Custom" } });
+  ui.receive({ event: "didReceiveSettings", payload: { settings: { function: "tx.power.set", value, displayName: "Custom" } } });
+  ui.receive({ event: "sendToPropertyInspector", payload: { event: "config", radioConnected: true, serverUrl: "ws://127.0.0.1:18765/radio", diagnostics: { websocket: "connected", protocolVersion: "1.0" } } });
+  expect(ui.elements.value.value).toBe(String(value));
+  expect(ui.elements.displayName.value).toBe("Custom");
+  expect(ui.elements.websocketStatus.textContent).toBe("connected");
+});
+
+test("power presets include 50 W instead of 40 W", () => {
+  const ui = inspector("radio", {});
+  expect(ui.elements.value.options.map((option) => option.value)).toEqual(["5", "10", "15", "20", "25", "30", "50", "100"]);
+});
+
+test("an existing 40 W setting remains selectable", () => {
+  const ui = inspector("radio", { function: "tx.power.set", value: 40 });
+  expect(ui.elements.value.value).toBe("40");
+  expect(ui.elements.value.options.some((option) => option.value === "40")).toBe(true);
+});
+
+test("new radio action persists the displayed default", () => {
+  const ui = inspector("radio", {});
+  ui.receive({ event: "didReceiveSettings", payload: { settings: {} } });
+  expect(ui.sent).toContainEqual(expect.objectContaining({ event: "setSettings", payload: { function: "tx.power.set", value: 25 } }));
+});
+
+test("encoder selection and name survive settings and asynchronous discovery in both orders", () => {
+  const ui = inspector("encoder", { function: "sub.rfGain", displayName: "Receiver" });
+  ui.receive({ event: "didReceiveSettings", payload: { settings: { function: "sub.rfGain", displayName: "Receiver" } } });
+  ui.receive({ event: "sendToPropertyInspector", payload: { event: "config", encoderFunctions: [
+    { id: "tx.power", name: "Power", available: true }, { id: "sub.rfGain", name: "Sub RF", available: true }
+  ], diagnostics: {}, radioConnected: true } });
+  expect(ui.elements.function.value).toBe("sub.rfGain");
+  expect(ui.elements.displayName.value).toBe("Receiver");
+  ui.elements.function.value = "tx.power";
+  ui.elements.function.onchange!();
+  expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", context: "ui-id", payload: { function: "tx.power", displayName: "Receiver" } });
+});
+
+test.each(["radio", "encoder"] as const)("inspector sends requests using its registered session, not the action context (%s)", (kind) => {
+  const ui = inspector(kind, {});
+  expect(ui.sent).toContainEqual({ event: "registerPropertyInspector", uuid: "ui-id" });
+  expect(ui.sent).toContainEqual(expect.objectContaining({ event: "getSettings", context: "ui-id" }));
+  expect(ui.sent).toContainEqual(expect.objectContaining({ event: "sendToPlugin", context: "ui-id", payload: { event: "get-config" } }));
+  ui.elements.serverUrl.value = "ws://127.0.0.1:18765/radio";
+  ui.elements.saveServer.onclick!();
+  expect(ui.sent.at(-1)).toMatchObject({ event: "sendToPlugin", context: "ui-id", payload: { event: "set-server-url" } });
+});

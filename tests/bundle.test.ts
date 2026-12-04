@@ -1,0 +1,96 @@
+import { ChildProcess, spawn } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import WebSocket, { WebSocketServer } from "ws";
+
+type WireMessage = { event?: string; type?: string; command?: string; value?: unknown; requestId?: string; id?: string; payload?: { image?: string } };
+
+test("built plugin registers actions and dispatches persisted settings through the SDK", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ftx-plugin-test-"));
+  const pluginDir = join(process.cwd(), "pl.sq8msx.ftx1control.sdPlugin");
+  copyFileSync(join(pluginDir, "manifest.json"), join(dir, "manifest.json"));
+  copyFileSync(join(pluginDir, "bin", "plugin.js"), join(dir, "plugin.cjs"));
+  const radio = new WebSocketServer({ port: 0 });
+  const deck = new WebSocketServer({ port: 0 });
+  let child: ChildProcess | undefined;
+  const deckMessages: WireMessage[] = [];
+  const radioMessages: WireMessage[] = [];
+  try {
+    await Promise.all([listening(radio), listening(deck)]);
+    const radioPort = portOf(radio);
+    const deckPort = portOf(deck);
+    let deckSocket: WebSocket | undefined;
+    radio.on("connection", (socket) => socket.on("message", (raw) => {
+      const m: WireMessage = JSON.parse(raw.toString());
+      radioMessages.push(m);
+      const send = (payload: object) => socket.send(JSON.stringify({ protocolVersion: "1.0", ...payload }));
+      if (m.type === "hello") {
+        send({ type: "hello.ack", sessionId: "simulated" });
+        send({ type: "state", data: { radioConnected: true, txPowerWatts: 10, maxTxPowerWatts: 100 } });
+      } else if (m.type === "get.encoderFunctions") {
+        send({ type: "response", requestId: m.requestId, success: true, data: { functions: [{ id: "main.volume", name: "Main volume", available: true }] } });
+      } else if (m.command === "tx.power.set") {
+        send({ type: "response", requestId: m.requestId, success: true, data: { status: "accepted" } });
+        send({ type: "state.changed", data: { txPowerWatts: m.value } });
+        send({ type: "command.result", requestId: m.requestId, success: true, data: { txPowerWatts: m.value } });
+      }
+    }));
+    deck.on("connection", (socket) => {
+      deckSocket = socket;
+      socket.on("message", (raw) => {
+        const m: WireMessage = JSON.parse(raw.toString());
+        deckMessages.push(m);
+        if (m.event === "getGlobalSettings") socket.send(JSON.stringify({ event: "didReceiveGlobalSettings", id: m.id, payload: { settings: { serverUrl: `ws://127.0.0.1:${radioPort}/radio` } } }));
+      });
+    });
+    const info = {
+      application: { font: "Arial", language: "en", platform: "windows", platformVersion: "10", version: "7.6.1" },
+      devices: [{ id: "device", name: "Test", size: { columns: 3, rows: 2 }, type: 1 }],
+      plugin: { uuid: "pl.sq8msx.ftx1control", version: "1.0.0.0" }
+    };
+    child = spawn(process.execPath, [join(dir, "plugin.cjs"), "-port", String(deckPort), "-pluginUUID", "plugin", "-registerEvent", "registerPlugin", "-info", JSON.stringify(info)], { cwd: dir, stdio: "ignore" });
+    await waitFor(() => radioMessages.some((m) => m.type === "get.encoderFunctions") && !!deckSocket);
+    const settings = { function: "tx.power.set", value: 40, displayName: "Custom" };
+    const base = { action: "pl.sq8msx.ftx1control.radio-command", context: "key-1", device: "device" };
+    deckSocket!.send(JSON.stringify({ ...base, event: "willAppear", payload: { controller: "Keypad", coordinates: { column: 0, row: 0 }, settings } }));
+    await waitFor(() => deckMessages.some((m) => m.event === "setImage"));
+    const image = deckMessages.find((m) => m.event === "setImage")?.payload?.image;
+    if (!image) throw new Error("Missing rendered image");
+    const svg = Buffer.from(image.split(",")[1], "base64").toString();
+    expect(svg).toContain(">40</text>");
+    expect(svg).toContain("Custom");
+    deckSocket!.send(JSON.stringify({ ...base, event: "keyDown", payload: { coordinates: { column: 0, row: 0 }, settings } }));
+    await waitFor(() => deckMessages.some((m) => m.event === "showOk"));
+    expect(radioMessages.find((m) => m.type === "command")).toMatchObject({ command: "tx.power.set", value: 40 });
+    expect(deckMessages.some((m) => m.event === "showAlert")).toBe(false);
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise<void>((resolve) => child!.once("exit", () => resolve()));
+      child.kill();
+      await exited;
+    }
+    for (const socket of [...radio.clients, ...deck.clients]) socket.terminate();
+    await Promise.all([close(radio), close(deck)]);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 15000);
+
+function listening(server: WebSocketServer): Promise<void> {
+  return new Promise((resolve) => server.once("listening", resolve));
+}
+function close(server: WebSocketServer): Promise<void> {
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+function portOf(server: WebSocketServer): number {
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing test server address");
+  return address.port;
+}
+async function waitFor(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 300; i++) {
+    if (condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Timed out waiting for bundled plugin");
+}
