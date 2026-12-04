@@ -41,12 +41,14 @@ const encoderNames: Record<string, string> = {
   "sub.squelch": "SQL SUB",
   "nb.level": "NR",
   "dnr.level": "DNR",
-  dLevel: "D-LEVEL"
+  dLevel: "D-LEVEL",
+  "pinnedFrequency.select": "PINS"
 };
 
 export function encoderDisplayName(info: EncoderFunction): string {
-  return (Object.prototype.hasOwnProperty.call(encoderNames, info.id) ? encoderNames[info.id] : undefined)
-    || info.shortName || info.name || info.id;
+  return info.shortName
+    || (Object.prototype.hasOwnProperty.call(encoderNames, info.id) ? encoderNames[info.id] : undefined)
+    || info.name || info.id;
 }
 
 export function stateValue(state: RadioState | null, path: string | null | undefined): unknown {
@@ -59,7 +61,9 @@ export function stateValue(state: RadioState | null, path: string | null | undef
 const percentFunctions = new Set(["main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch"]);
 
 export function encoderValue(info: EncoderFunction | undefined, raw: unknown): string | undefined {
-  if (!info || (typeof raw !== "boolean" && (typeof raw !== "number" || !Number.isFinite(raw)))) return undefined;
+  if (!info) return undefined;
+  if (typeof raw === "string") return info.presentation == null ? raw.trim() || undefined : undefined;
+  if (typeof raw !== "boolean" && (typeof raw !== "number" || !Number.isFinite(raw))) return undefined;
   const presentation = info.presentation;
   if (!presentation && percentFunctions.has(info.id)) return undefined;
   if (presentation) {

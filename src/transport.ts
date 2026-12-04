@@ -237,7 +237,9 @@ export class FtxTransport {
         const previousState = this.state.getSnapshot();
         this.state.applyChanged(message.data);
         const nextState = this.state.getSnapshot();
-        const hasValue = (value: unknown) => typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
+        const hasValue = (value: unknown) => typeof value === "boolean" ||
+          (typeof value === "number" && Number.isFinite(value)) ||
+          (typeof value === "string" && value.trim().length > 0);
         if (previousState?.radioConnected !== nextState?.radioConnected ||
             (previousState && nextState && this.state.getEncoderFunctions().some((info) =>
               !!info.parameter && hasValue(stateValue(previousState, info.parameter)) !== hasValue(stateValue(nextState, info.parameter))))) {

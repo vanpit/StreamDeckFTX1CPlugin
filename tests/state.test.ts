@@ -32,6 +32,18 @@ describe("SharedRadioState", () => {
       test.each([null, undefined, NaN, -1, 31, true])("does not invent a percentage for %s", (raw) => {
         expect(encoderValue(percent, raw)).toBeUndefined();
       });
+      test.each([
+        ["SP8KAF", "SP8KAF"],
+        [" EA8/SP8KAF/P ", "EA8/SP8KAF/P"],
+        ["", undefined],
+        ["   ", undefined],
+        [null, undefined]
+      ])("formats discovered text value %j as %j", (raw, expected) => {
+        expect(encoderValue({ id: "future", name: "Future", available: true }, raw)).toBe(expected);
+      });
+      test("rejects text values for percent presentations", () => {
+        expect(encoderValue(percent, "unknown")).toBeUndefined();
+      });
       test("rejects malformed or unknown presentation rather than displaying a misleading value", () => {
         expect(encoderValue({ ...percent, presentation: { ...percent.presentation!, rawMaximum: 10 } }, 10)).toBeUndefined();
         expect(encoderValue({ ...percent, presentation: { ...percent.presentation!, direction: "unknown" } }, 10)).toBeUndefined();
@@ -98,12 +110,17 @@ describe("SharedRadioState", () => {
     ["tx.power", "RF POWER"], ["main.volume", "AF MAIN"], ["sub.volume", "AF SUB"],
     ["main.rfGain", "RF MAIN"], ["sub.rfGain", "RF SUB"], ["main.squelch", "SQL MAIN"],
     ["sub.squelch", "SQL SUB"], ["nb.level", "NR"], ["dnr.level", "DNR"], ["dLevel", "D-LEVEL"]
-  ])("uses the stable ID for the display label of %s", (id, label) => {
-    expect(encoderDisplayName({ id, name: "Server name", shortName: "Different", available: true })).toBe(label);
+  ])("uses the stable ID for the display label of %s without short-name metadata", (id, label) => {
+    expect(encoderDisplayName({ id, name: "Server name", available: true })).toBe(label);
   });
 
   test("uses server short name and then name for future functions", () => {
     expect(encoderDisplayName({ id: "future", name: "Long", shortName: "Short", available: true })).toBe("Short");
     expect(encoderDisplayName({ id: "future", name: "Long", available: true })).toBe("Long");
+  });
+
+  test("prefers server short names for known functions too", () => {
+    expect(encoderDisplayName({ id: "main.volume", name: "MAIN volume", shortName: "AF", available: true })).toBe("AF");
+    expect(encoderDisplayName({ id: "pinnedFrequency.select", name: "Pinned Frequency Selection", shortName: "PINS", available: true })).toBe("PINS");
   });
 });

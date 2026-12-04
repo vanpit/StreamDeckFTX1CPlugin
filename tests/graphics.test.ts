@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { encoderSvg, splitSvg, swapMainSubSvg } from "../src/graphics";
+import { encoderSvg, powerSvg, splitSvg, swapMainSubSvg } from "../src/graphics";
 
 const connected = { active: false, unavailable: false, connected: true, radioConnected: true, error: false };
 
@@ -30,12 +30,24 @@ test("SPLIT icons distinguish OFF and ON", () => {
   expect(on).toContain('stroke="#38c978"');
 });
 
-test("long names wrap at words and leave space for the displayed value and status", () => {
+test("unknown power, encoder, and SPLIT values use a hyphen without top status text", () => {
+  const power = powerSvg(null, { active: false, unavailable: false, connected: false, radioConnected: false, error: false });
+  const encoder = encoderSvg("PINS", { ...connected, connected: false, radioConnected: false });
+  const split = splitSvg(null, { connected: false, radioConnected: false });
+  for (const svg of [power, encoder, split]) {
+    expect(svg).toContain(">-</text>");
+    expect(svg).not.toMatch(/APP OFF|RADIO OFF|UNAVAILABLE/);
+    expect(svg).not.toMatch(/>\?|>—/);
+  }
+  expect(power).not.toContain(">W</text>");
+});
+
+test("long names wrap at words and leave space for the displayed value", () => {
   const svg = encoderSvg("Transmit power", { ...connected, radioConnected: false, value: "25 W" });
   const lines = nameLines(svg);
   expect(lines.map((line) => line.text)).toEqual(["Transmit", "power"]);
   expect(lines.every((line) => line.size > 15 && line.y >= 24 && line.y <= 78)).toBe(true);
-  expect(svg).toContain(">RADIO OFF</text>");
+  expect(svg).not.toMatch(/APP OFF|RADIO OFF|UNAVAILABLE/);
   expect(svg).toContain(">25 W</text>");
 });
 
@@ -45,6 +57,34 @@ test("long unbroken names wrap without losing text and escape XML", () => {
   expect(lines.length).toBeGreaterThan(1);
   expect(lines.map((line) => line.text).join("")).toBe(name.replace("&", "&amp;"));
   expect(lines.every((line) => line.y >= 24 && line.y <= 116)).toBe(true);
+});
+
+test("encoder values fit callsigns with prefixes and suffixes and retain the encoder glyph", () => {
+  const svg = encoderSvg("PINS", { ...connected, active: true, value: "EA8/SP8KAF/P", largeValue: true });
+  const valueSize = svg.match(/font-size="([\d.]+)"[^>]*fill="#8bbcff"/);
+  expect(Number(valueSize?.[1])).toBeLessThan(30);
+  expect(svg).toContain(">EA8/SP8KAF/P</text>");
+  expect(svg).not.toContain('<circle cx="72" cy="127" r="7"');
+  expect(svg).not.toContain("M72 121V127L77 130");
+  expect(svg).toContain('stroke="#4a91ff"');
+});
+
+test("empty encoder values show a hyphen and leave the display name above it", () => {
+  const svg = encoderSvg("PINS", connected);
+  const lines = nameLines(svg);
+  expect(lines).toHaveLength(1);
+  expect(lines[0].text).toBe("PINS");
+  expect(lines[0].y).toBeGreaterThan(50);
+  expect(lines[0].y).toBeLessThan(65);
+  expect(svg).toContain(">-</text>");
+  expect(svg).not.toContain('<circle cx="72" cy="127" r="7"');
+  expect(svg).not.toContain("M72 121V127L77 130");
+  expect(svg).not.toMatch(/>\?|>—|>NONE|>NaN</);
+});
+
+test("encoder current-value display can still be disabled", () => {
+  const svg = encoderSvg("PINS", { ...connected, showValue: false });
+  expect(svg).not.toContain(">-</text>");
 });
 
 test.each(["MAIN volume", "Transmit power", "Digital noise reduction level", "ŻÓŁĆ WĄSKA WARTOŚĆ"])(

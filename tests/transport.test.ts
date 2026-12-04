@@ -7,10 +7,12 @@ jest.mock("@elgato/streamdeck", () => ({
   default: { logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }
 }));
 
-const ids = ["tx.power", "main.volume", "sub.volume", "main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"];
+const ids = ["tx.power", "main.volume", "sub.volume", "main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel", "pinnedFrequency.select"];
 const functions = ids.map((id) => id === "main.rfGain"
   ? { id, name: id, category: "test", available: true, parameter: "mainRfGainLevel",
     presentation: { rawMinimum: 0, rawMaximum: 255, format: "percent", unit: "%", direction: "ascending" } }
+  : id === "pinnedFrequency.select"
+    ? { id, name: "Pinned Frequency Selection", shortName: "PINS", category: "Encoder Override", available: true, parameter: "pinnedFrequencyValue" }
   : { id, name: id, category: "test", available: true, parameter: null });
 
 describe("FTX1Control transport against protocol simulator", () => {
@@ -94,6 +96,22 @@ describe("FTX1Control transport against protocol simulator", () => {
     await waitFor(() => count() === initial + 1);
     change(255);
     await waitFor(() => state.getSnapshot()?.mainRfGainLevel === 255);
+    expect(count()).toBe(initial + 1);
+    change(null);
+    await waitFor(() => count() === initial + 2);
+  });
+
+  test("refreshes text capability discovery only when the text value becomes known or unknown", async () => {
+    const client = [...server.clients][0];
+    const count = () => messages.filter((m) => m.type === "get.encoderFunctions").length;
+    const initial = count();
+    const change = (pinnedFrequencyValue: string | null) => client.send(JSON.stringify({
+      type: "state.changed", protocolVersion: "1.0", data: { pinnedFrequencyValue }
+    }));
+    change("SP8KAF");
+    await waitFor(() => count() === initial + 1);
+    change("EA8/SP8KAF/P");
+    await waitFor(() => state.getSnapshot()?.pinnedFrequencyValue === "EA8/SP8KAF/P");
     expect(count()).toBe(initial + 1);
     change(null);
     await waitFor(() => count() === initial + 2);

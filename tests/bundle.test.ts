@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket, { WebSocketServer } from "ws";
 
-type WireMessage = { event?: string; type?: string; command?: string; value?: unknown; requestId?: string; id?: string; payload?: { image?: string } };
+type WireMessage = { event?: string; type?: string; command?: string; value?: unknown; requestId?: string; id?: string; context?: string; payload?: { image?: string } };
 
 test("built plugin registers actions and dispatches persisted settings through the SDK", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ftx-plugin-test-"));
@@ -27,9 +27,15 @@ test("built plugin registers actions and dispatches persisted settings through t
       const send = (payload: object) => socket.send(JSON.stringify({ protocolVersion: "1.0", ...payload }));
       if (m.type === "hello") {
         send({ type: "hello.ack", sessionId: "simulated" });
-        send({ type: "state", data: { radioConnected: true, txPowerWatts: 10, maxTxPowerWatts: 100, split: false } });
+        send({ type: "state", data: {
+          radioConnected: true, txPowerWatts: 10, maxTxPowerWatts: 100, split: false,
+          pinnedFrequencyValue: "SP8KAF", pinnedFrequencySelected: true, pinnedFrequencyCount: 1
+        } });
       } else if (m.type === "get.encoderFunctions") {
-        send({ type: "response", requestId: m.requestId, success: true, data: { functions: [{ id: "main.volume", name: "Main volume", available: true }] } });
+        send({ type: "response", requestId: m.requestId, success: true, data: { functions: [
+          { id: "main.volume", name: "Main volume", available: true },
+          { id: "pinnedFrequency.select", name: "Pinned Frequency Selection", shortName: "PINS", available: true, parameter: "pinnedFrequencyValue" }
+        ] } });
       } else if (m.command === "tx.power.set") {
         send({ type: "response", requestId: m.requestId, success: true, data: { status: "accepted" } });
         send({ type: "state.changed", data: { txPowerWatts: m.value } });
@@ -37,6 +43,9 @@ test("built plugin registers actions and dispatches persisted settings through t
       } else if (m.command === "vfo.swap") {
         send({ type: "response", requestId: m.requestId, success: true, data: { status: "accepted" } });
         send({ type: "command.result", requestId: m.requestId, success: true, data: { mainSubSwapped: true } });
+      } else if (m.command === "encoder.override.set") {
+        send({ type: "response", requestId: m.requestId, success: true, data: { status: "active", function: m.value } });
+        send({ type: "state.changed", data: { encoder: { overrideActive: true, overrideFunction: m.value } } });
       } else if (m.command === "split.toggle" || m.command === "split.set") {
         const split = m.command === "split.toggle" ? true : m.value;
         send({ type: "response", requestId: m.requestId, success: true, data: { status: "accepted" } });
@@ -80,6 +89,28 @@ test("built plugin registers actions and dispatches persisted settings through t
     expect(radioMessages.find((m) => m.command === "vfo.swap")).not.toHaveProperty("value");
     expect(radioMessages.find((m) => m.command === "split.set")).toMatchObject({ value: false });
     expect(deckMessages.filter((m) => m.event === "showOk")).toHaveLength(0);
+
+    const encoderContext = "key-encoder-1";
+    const encoderBase = { action: "pl.sq8msx.ftx1control.encoder-override", context: encoderContext, device: "device" };
+    const pinsSettings = { function: "pinnedFrequency.select" };
+    deckSocket!.send(JSON.stringify({ ...encoderBase, event: "willAppear", payload: { controller: "Keypad", coordinates: { column: 1, row: 0 }, settings: pinsSettings } }));
+    await waitFor(() => deckMessages.some((m) => m.event === "setImage" && m.context === encoderContext));
+    const imageForEncoder = () => deckMessages.filter((m) => m.event === "setImage" && m.context === encoderContext).at(-1)?.payload?.image;
+    const pinsImage = () => {
+      const image = imageForEncoder();
+      if (!image) throw new Error("Missing PINS image");
+      return Buffer.from(image.split(",")[1], "base64").toString();
+    };
+    expect(pinsImage()).toContain(">SP8KAF</text>");
+    expect(pinsImage()).toContain(">PINS</text>");
+    const previousImageCount = deckMessages.filter((m) => m.event === "setImage" && m.context === encoderContext).length;
+    const radioSocket = [...radio.clients][0];
+    radioSocket.send(JSON.stringify({ type: "state.changed", protocolVersion: "1.0", data: { pinnedFrequencyValue: "EA8/SP8KAF/P" } }));
+    await waitFor(() => deckMessages.filter((m) => m.event === "setImage" && m.context === encoderContext).length > previousImageCount);
+    expect(pinsImage()).toContain(">EA8/SP8KAF/P</text>");
+    deckSocket!.send(JSON.stringify({ ...encoderBase, event: "keyDown", payload: { coordinates: { column: 1, row: 0 }, settings: pinsSettings } }));
+    await waitFor(() => radioMessages.some((m) => m.command === "encoder.override.set"));
+    expect(radioMessages.find((m) => m.command === "encoder.override.set")).toMatchObject({ value: "pinnedFrequency.select" });
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       const exited = new Promise<void>((resolve) => child!.once("exit", () => resolve()));

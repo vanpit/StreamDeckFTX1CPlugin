@@ -64,7 +64,7 @@ describe("action settings and commands", () => {
     expect(key.showOk).not.toHaveBeenCalled();
   });
 
-  test.each(["tx.power", "main.volume", "sub.volume", "main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"])("sends selected encoder function %s", async (id) => {
+  test.each(["tx.power", "main.volume", "sub.volume", "main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel", "pinnedFrequency.select"])("sends selected encoder function %s", async (id) => {
     const key = makeKey({});
     await new EncoderOverrideAction().onKeyDown({ action: key, payload: { settings: { function: id } } } as unknown as KeyDownEvent<EncoderSettings>);
     expect(request).toHaveBeenCalledWith("command", { command: "encoder.override.set", value: id }, 12000);

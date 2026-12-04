@@ -25,13 +25,15 @@ const capabilities = [
   { id: "nb.level", name: "Noise blanker", shortName: "NB", parameter: "noiseBlankerLevel", enabledParameter: "noiseBlankerEnabled", unit: null, available: true },
   { id: "dnr.level", name: "Digital noise reduction", parameter: "digitalNoiseReductionLevel", enabledParameter: "digitalNoiseReductionEnabled", unit: null, available: true },
   { id: "dLevel", name: "D-Level", parameter: "dLevel", unit: "dB", available: true },
-  { id: "future", name: "Future", shortName: "NEW", parameter: "nested.value", unit: null, available: true }
+  { id: "future", name: "Future", shortName: "NEW", parameter: "nested.value", unit: null, available: true },
+  { id: "pinnedFrequency.select", name: "Pinned Frequency Selection", shortName: "PINS", parameter: "pinnedFrequencyValue", unit: null, available: true }
 ];
 const snapshot = {
   radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 50, mainVolumeLevel: 120, subVolumeLevel: 90,
   mainRfGainLevel: 128, subRfGainLevel: 129, mainSquelchLevel: 130, subSquelchLevel: 131,
   noiseBlankerLevel: 0, noiseBlankerEnabled: false, digitalNoiseReductionLevel: 7,
   digitalNoiseReductionEnabled: true, dLevel: -2.5, nested: { value: false },
+  pinnedFrequencyValue: "SP8KAF", pinnedFrequencySelected: true, pinnedFrequencyCount: 1,
   encoder: { overrideActive: false, overrideFunction: null }
 };
 
@@ -61,8 +63,8 @@ test.each([
   ["tx.power", "RF POWER", "25 W"], ["main.volume", "AF MAIN", "120"], ["sub.volume", "AF SUB", "90"],
   ["main.rfGain", "RF MAIN", "50%"], ["sub.rfGain", "RF SUB", "51%"],
   ["main.squelch", "SQL MAIN", "51%"], ["sub.squelch", "SQL SUB", "51%"],
-  ["nb.level", "NR", "0"], ["dnr.level", "DNR", "7"], ["dLevel", "D-LEVEL", "-2.5 dB"],
-  ["future", "NEW", "false"]
+  ["nb.level", "NB", "0"], ["dnr.level", "DNR", "7"], ["dLevel", "D-LEVEL", "-2.5 dB"],
+  ["future", "NEW", "false"], ["pinnedFrequency.select", "PINS", "SP8KAF"]
 ])("renders discovered value for %s without requiring an active override", async (id, name, value) => {
   const key = makeKey({ function: id });
   const action = new EncoderOverrideAction();
@@ -78,13 +80,53 @@ test.each([
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });
 
+test("PINS shows the server-provided callsign or MHz value independently of override activity", async () => {
+  const key = makeKey({ function: "pinnedFrequency.select" });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).toContain(">SP8KAF</text>");
+  expect(image(key)).toContain(">PINS</text>");
+  expect(image(key)).not.toContain('stroke="#4a91ff"');
+
+  radioState.applyChanged({ pinnedFrequencyValue: "EA8/SP8KAF/P" });
+  await settle();
+  expect(image(key)).toContain(">EA8/SP8KAF/P</text>");
+  radioState.applyChanged({ encoder: { overrideActive: true, overrideFunction: "pinnedFrequency.select" } });
+  await settle();
+  expect(image(key)).toContain(">EA8/SP8KAF/P</text>");
+  expect(image(key)).toContain('stroke="#4a91ff"');
+  radioState.applyChanged({ encoder: { overrideActive: false, overrideFunction: null } });
+  await settle();
+  expect(image(key)).toContain(">EA8/SP8KAF/P</text>");
+
+  for (const value of ["3.7395", "14.23", "7.1", "145.5", "14.074025"]) {
+    radioState.applyChanged({ pinnedFrequencyValue: value, pinnedFrequencySelected: true, pinnedFrequencyCount: 1 });
+    await settle();
+    expect(image(key)).toContain(">PINS</text>");
+    expect(image(key)).toContain(`>${value}</text>`);
+    expect(image(key)).not.toContain(`${value} MHz`);
+  }
+  radioState.applyChanged({ pinnedFrequencyValue: null, pinnedFrequencySelected: false, pinnedFrequencyCount: 1 });
+  await settle();
+  expect(image(key)).not.toMatch(/>-<\/text>|SP8KAF|3\.7395|14\.23|7\.1|145\.5|14\.074025/);
+  expect(image(key)).toContain(">PINS</text>");
+  radioState.applyChanged({ pinnedFrequencyValue: "SP8KAF", pinnedFrequencySelected: true, pinnedFrequencyCount: 1 });
+  await settle();
+  radioState.applyChanged({ pinnedFrequencyValue: null, pinnedFrequencySelected: false, pinnedFrequencyCount: 0 });
+  await settle();
+  expect(image(key)).not.toContain(">-</text>");
+  expect(image(key)).toContain(">PINS</text>");
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
 test("percent values update from state, retain raw values and clear on disconnect until resynchronized", async () => {
   const key = makeKey({ function: "main.rfGain", displayName: "Custom" });
   const action = new EncoderOverrideAction();
   radioState.applyChanged({ mainRfGainLevel: null });
   action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
   await settle();
-  expect(image(key)).toContain(">—</text>");
+  expect(image(key)).toContain(">-</text>");
   radioState.applyChanged({ mainRfGainLevel: 0 });
   await settle();
   expect(image(key)).toContain(">0%</text>");
@@ -96,11 +138,11 @@ test("percent values update from state, retain raw values and clear on disconnec
   expect(radioState.getSnapshot()?.mainRfGainLevel).toBe(255);
   radioState.applyChanged({ radioConnected: false });
   await settle();
-  expect(image(key)).toContain(">—</text>");
+  expect(image(key)).toContain(">-</text>");
   expect(image(key)).not.toContain(">100%</text>");
   radioState.applyChanged({ radioConnected: true });
   await settle();
-  expect(image(key)).toContain(">—</text>");
+  expect(image(key)).toContain(">-</text>");
   radioState.setEncoderFunctions(capabilities);
   radioState.applyChanged({ mainRfGainLevel: 128 });
   await settle();
@@ -113,11 +155,11 @@ test("percent values update from state, retain raw values and clear on disconnec
   radioState.setApplicationConnected(false);
   radioState.clearOnDisconnect();
   await settle();
-  expect(image(key)).toContain(">—</text>");
+  expect(image(key)).toContain(">-</text>");
   key.settings.showValue = false;
   action.onDidReceiveSettings({ action: key, payload: { settings: key.settings } } as unknown as DidReceiveSettingsEvent<EncoderSettings>);
   await settle();
-  expect(image(key)).not.toContain(">—</text>");
+  expect(image(key)).not.toContain(">-</text>");
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });
 
@@ -129,7 +171,7 @@ test.each(["main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch"])("%s show
   const action = new EncoderOverrideAction();
   action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
   await settle();
-  expect(image(key)).toContain(">—</text>");
+  expect(image(key)).toContain(">-</text>");
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });
 
@@ -139,11 +181,11 @@ test("cached or legacy capabilities do not present unverified model defaults as 
   const action = new EncoderOverrideAction();
   action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
   await settle();
-  expect(image(key)).toContain(">—</text>");
+  expect(image(key)).toContain(">-</text>");
   const legacy = capabilities.map(item => ({ ...item, presentation: null }));
   radioState.setEncoderFunctions(legacy);
   await settle();
-  expect(image(key)).toContain(">—</text>");
+  expect(image(key)).toContain(">-</text>");
   radioState.setEncoderFunctions(capabilities);
   await settle();
   expect(image(key)).toContain(">50%</text>");
@@ -186,7 +228,7 @@ test("server changes, active assignment and DSP off state update independently a
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });
 
-test("hides unavailable or disconnected values and waits for fresh values after reconnect", async () => {
+test("shows a hyphen for unavailable values and waits for fresh values after reconnect", async () => {
   const key = makeKey({ function: "dLevel" });
   const action = new EncoderOverrideAction();
   action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
@@ -194,6 +236,7 @@ test("hides unavailable or disconnected values and waits for fresh values after 
   for (const value of [null, NaN, undefined]) {
     radioState.applyChanged({ dLevel: value });
     await settle();
+    expect(image(key)).toContain(">-</text>");
     expect(image(key)).not.toContain("dB</text>");
     expect(image(key)).not.toMatch(/>NaN|>null|>undefined/);
   }
@@ -202,7 +245,8 @@ test("hides unavailable or disconnected values and waits for fresh values after 
   expect(image(key)).toContain(">0 dB</text>");
   radioState.applyChanged({ radioConnected: false });
   await settle();
-  expect(image(key)).toContain(">RADIO OFF</text>");
+  expect(image(key)).toContain(">-</text>");
+  expect(image(key)).not.toMatch(/APP OFF|RADIO OFF|UNAVAILABLE/);
   expect(image(key)).not.toContain("dB</text>");
   radioState.applyChanged({ radioConnected: true });
   await settle();
@@ -213,7 +257,8 @@ test("hides unavailable or disconnected values and waits for fresh values after 
   radioState.setApplicationConnected(false);
   radioState.clearOnDisconnect();
   await settle();
-  expect(image(key)).toContain(">APP OFF</text>");
+  expect(image(key)).toContain(">-</text>");
+  expect(image(key)).not.toMatch(/APP OFF|RADIO OFF|UNAVAILABLE/);
   expect(image(key)).not.toContain("dB</text>");
   radioState.setApplicationConnected(true);
   radioState.applyFullState(snapshot);

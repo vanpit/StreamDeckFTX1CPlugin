@@ -107,15 +107,21 @@ export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
     const rawValue = connected && radioConnected ? stateValue(snapshot, functionInfo?.parameter) : undefined;
     const percent = encoderShowsUnknown(settings.function, functionInfo);
     const value = (percent && !radioState.hasFreshEncoderFunctions() ? undefined : encoderValue(functionInfo, rawValue))
-      ?? (percent ? "—" : undefined);
+      ?? "-";
+    const pinNotSelected = stateValue(snapshot, "pinnedFrequencySelected") === false;
+    const pinListEmpty = stateValue(snapshot, "pinnedFrequencyCount") === 0;
+    const showValue = settings.showValue !== false &&
+      !(functionInfo?.parameter === "pinnedFrequencyValue" && (pinNotSelected || pinListEmpty));
     const disabled = connected && radioConnected && stateValue(snapshot, functionInfo?.enabledParameter) === false;
     const svg = encoderSvg(name, {
       active,
       unavailable,
       connected,
       radioConnected,
-      value: settings.showValue !== false ? value : undefined,
-      largeValue: ["main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"].includes(settings.function || ""),
+      value: showValue ? value : undefined,
+      showValue,
+      largeValue: functionInfo?.parameter === "pinnedFrequencyValue" ||
+        ["main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"].includes(settings.function || ""),
       disabled,
       error: false
     });
