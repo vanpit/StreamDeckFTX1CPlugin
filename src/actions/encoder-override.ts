@@ -3,6 +3,7 @@ import streamDeck from "@elgato/streamdeck";
 import { errorText } from "../transport";
 import { encoderSvg } from "../graphics";
 import { radioState, transport } from "../runtime";
+import { encoderDisplayName, encoderShowsUnknown, encoderValue, stateValue } from "../protocol";
 
 export type EncoderSettings = {
   function?: string;
@@ -10,9 +11,17 @@ export type EncoderSettings = {
   showValue?: boolean;
 };
 
+type EncoderInstance = {
+  action: KeyAction<EncoderSettings>;
+  image?: string;
+  running: boolean;
+  dirty: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+};
+
 @action({ UUID: "pl.sq8msx.ftx1control.encoder-override" })
 export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
-  private instances = new Map<string, KeyAction<EncoderSettings>>();
+  private instances = new Map<string, EncoderInstance>();
   private unsubscribe: (() => void) | null = null;
 
   constructor() {
@@ -22,18 +31,22 @@ export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
 
   onWillAppear(ev: WillAppearEvent<EncoderSettings>): void {
     if (ev.action.isKey()) {
-      this.instances.set(ev.action.id, ev.action);
-      void this.refreshOne(ev.action).catch((error: unknown) => streamDeck.logger.warn(`Encoder image update failed: ${errorText(error)}`));
+      const instance: EncoderInstance = { action: ev.action, running: false, dirty: false };
+      this.instances.set(ev.action.id, instance);
+      this.schedule(instance, false);
     }
   }
 
   onWillDisappear(ev: WillDisappearEvent<EncoderSettings>): void {
+    const instance = this.instances.get(ev.action.id);
+    if (instance?.timer) clearTimeout(instance.timer);
     this.instances.delete(ev.action.id);
   }
 
   onDidReceiveSettings(ev: DidReceiveSettingsEvent<EncoderSettings>): void {
     streamDeck.logger.info(`Encoder settings changed (${ev.action.id}): ${JSON.stringify(ev.payload.settings)}`);
-    if (ev.action.isKey()) void this.refreshOne(ev.action).catch((error: unknown) => streamDeck.logger.warn(`Encoder image update failed: ${errorText(error)}`));
+    const instance = this.instances.get(ev.action.id);
+    if (ev.action.isKey() && instance) this.schedule(instance, false);
   }
 
   async onKeyDown(ev: KeyDownEvent<EncoderSettings>): Promise<void> {
@@ -42,7 +55,6 @@ export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
     try {
       if (typeof settings.function !== "string" || !settings.function) throw new Error("Missing encoder function");
       await transport.request("command", { command: "encoder.override.set", value: settings.function }, 12000);
-      await ev.action.showOk();
     } catch (error) {
       transport.recordError(`showAlert encoder action ${ev.action.id}: ${errorText(error)}`);
       await ev.action.showAlert();
@@ -51,29 +63,64 @@ export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
 
   bindStateUpdates(): void {
     if (this.unsubscribe) return;
-    this.unsubscribe = radioState.subscribe(() => { void this.refreshAll().catch((error: unknown) => streamDeck.logger.warn(`Encoder images update failed: ${errorText(error)}`)); });
+    this.unsubscribe = radioState.subscribe(() => {
+      for (const instance of this.instances.values()) this.schedule(instance, true);
+    });
   }
 
-  private async refreshAll(): Promise<void> {
-    await Promise.all([...this.instances.values()].map((action) => this.refreshOne(action)));
+  private schedule(instance: EncoderInstance, coalesce: boolean): void {
+    instance.dirty = true;
+    if (instance.running) return;
+    if (instance.timer) {
+      if (coalesce) return;
+      clearTimeout(instance.timer);
+      instance.timer = undefined;
+    }
+    instance.running = true;
+    instance.dirty = false;
+    void this.refreshOne(instance).catch((error: unknown) =>
+      streamDeck.logger.warn(`Encoder image update failed: ${errorText(error)}`)
+    ).finally(() => {
+      instance.running = false;
+      if (this.instances.get(instance.action.id) !== instance) return;
+      instance.timer = setTimeout(() => {
+        instance.timer = undefined;
+        if (instance.dirty) this.schedule(instance, false);
+      }, 40);
+    });
   }
 
-  private async refreshOne(action: KeyAction<EncoderSettings>): Promise<void> {
+  private async refreshOne(instance: EncoderInstance): Promise<void> {
+    const { action } = instance;
     const settings = await action.getSettings();
+    if (this.instances.get(action.id) !== instance) return;
     const snapshot = radioState.getSnapshot();
     const functions = radioState.getEncoderFunctions();
     const functionInfo = functions.find((item) => item.id === settings.function);
-    const name = settings.displayName || functionInfo?.name || settings.function || "Encoder";
+    const name = settings.displayName || (settings.function
+      ? encoderDisplayName(functionInfo || { id: settings.function, name: settings.function, available: false })
+      : "Encoder");
     const active = !!snapshot?.encoder?.overrideActive && snapshot.encoder.overrideFunction === settings.function;
     const unavailable = !!settings.function && !!functionInfo && !functionInfo.available;
+    const connected = radioState.isApplicationConnected();
+    const radioConnected = !!snapshot?.radioConnected;
+    const rawValue = connected && radioConnected ? stateValue(snapshot, functionInfo?.parameter) : undefined;
+    const percent = encoderShowsUnknown(settings.function, functionInfo);
+    const value = (percent && !radioState.hasFreshEncoderFunctions() ? undefined : encoderValue(functionInfo, rawValue))
+      ?? (percent ? "—" : undefined);
+    const disabled = connected && radioConnected && stateValue(snapshot, functionInfo?.enabledParameter) === false;
     const svg = encoderSvg(name, {
       active,
       unavailable,
-      connected: radioState.isApplicationConnected(),
-      radioConnected: !!snapshot?.radioConnected,
-      value: settings.showValue !== false && functionInfo?.parameter === "txPowerWatts" && snapshot?.txPowerWatts != null ? `${snapshot.txPowerWatts} W` : undefined,
+      connected,
+      radioConnected,
+      value: settings.showValue !== false ? value : undefined,
+      largeValue: ["main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"].includes(settings.function || ""),
+      disabled,
       error: false
     });
+    if (svg === instance.image) return;
     await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
+    instance.image = svg;
   }
 }

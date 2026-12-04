@@ -68,14 +68,16 @@ export function powerSvg(value: number | null, options: { active: boolean; unava
   </svg>`;
 }
 
-export function encoderSvg(name: string, options: { active: boolean; unavailable: boolean; connected: boolean; radioConnected: boolean; value?: string; error: boolean }): string {
+export function encoderSvg(name: string, options: { active: boolean; unavailable: boolean; connected: boolean; radioConnected: boolean; value?: string; largeValue?: boolean; disabled?: boolean; error: boolean }): string {
   const border = options.error ? "#d94a4a" : !options.connected || !options.radioConnected ? "#7a7f87" : options.active ? "#4a91ff" : "#3a3f46";
   const status = !options.connected ? "APP OFF" : !options.radioConnected ? "RADIO OFF" : options.unavailable ? "UNAVAILABLE" : "";
+  const maxFontSize = options.largeValue ? 30 : 24;
+  const valueFontSize = options.value ? Math.min(maxFontSize, maxFontSize * 118 / Math.max(118, textWidth(options.value, maxFontSize))) : maxFontSize;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
     <rect width="144" height="144" rx="18" fill="#20242a"/>
     <rect x="5" y="5" width="134" height="134" rx="14" fill="none" stroke="${border}" stroke-width="${options.active ? 7 : 3}"/>
     ${encoderName(name, !!options.value)}
-    ${options.value ? `<text x="72" y="108" text-anchor="middle" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="#8bbcff">${escapeXml(options.value)}</text>` : ""}
+    ${options.value ? `<text x="72" y="108" text-anchor="middle" font-family="Arial,sans-serif" font-size="${valueFontSize}" font-weight="700" fill="${options.disabled ? "#7a8796" : "#8bbcff"}">${escapeXml(options.value)}</text>` : ""}
     ${status ? `<text x="72" y="17" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="#d5d9de">${escapeXml(status)}</text>` : ""}
   </svg>`;
 }

@@ -8,7 +8,10 @@ jest.mock("@elgato/streamdeck", () => ({
 }));
 
 const ids = ["tx.power", "main.volume", "sub.volume", "main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"];
-const functions = ids.map((id) => ({ id, name: id, category: "test", available: true, parameter: null }));
+const functions = ids.map((id) => id === "main.rfGain"
+  ? { id, name: id, category: "test", available: true, parameter: "mainRfGainLevel",
+    presentation: { rawMinimum: 0, rawMaximum: 255, format: "percent", unit: "%", direction: "ascending" } }
+  : { id, name: id, category: "test", available: true, parameter: null });
 
 describe("FTX1Control transport against protocol simulator", () => {
   let server: WebSocketServer;
@@ -36,6 +39,9 @@ describe("FTX1Control transport against protocol simulator", () => {
           reply({ type: "state", data: { radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100 } });
         } else if (message.type === "get.encoderFunctions") {
           reply({ type: "response", requestId: message.requestId, success: true, data: { functions } });
+        } else if (message.type === "get.state") {
+          reply({ type: "response", requestId: message.requestId, success: true,
+            data: { radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, noiseBlankerLevel: 0 } });
         } else if (message.type === "command") {
           if (mode === "silent") {
             return;
@@ -75,6 +81,40 @@ describe("FTX1Control transport against protocol simulator", () => {
     expect(messages[0]).toMatchObject({ type: "hello", protocolVersion: "1.0" });
     expect(state.getSnapshot()?.txPowerWatts).toBe(25);
     expect(state.getEncoderFunctions()).toEqual(functions);
+  });
+
+  test("refreshes discovery when a parameter becomes known or unknown, not for each numeric change", async () => {
+    const client = [...server.clients][0];
+    const count = () => messages.filter((m) => m.type === "get.encoderFunctions").length;
+    const initial = count();
+    const change = (mainRfGainLevel: number | null) => client.send(JSON.stringify({
+      type: "state.changed", protocolVersion: "1.0", data: { mainRfGainLevel }
+    }));
+    change(0);
+    await waitFor(() => count() === initial + 1);
+    change(255);
+    await waitFor(() => state.getSnapshot()?.mainRfGainLevel === 255);
+    expect(count()).toBe(initial + 1);
+    change(null);
+    await waitFor(() => count() === initial + 2);
+  });
+
+  test("merges observed encoder values and resynchronizes after a connection loss", async () => {
+    const client = [...server.clients][0];
+    client.send(JSON.stringify({ type: "state.changed", protocolVersion: "1.0", data: {
+      noiseBlankerLevel: 4, noiseBlankerEnabled: true, digitalNoiseReductionLevel: 7, dLevel: -2.5
+    } }));
+    await waitFor(() => state.getSnapshot()?.noiseBlankerLevel === 4);
+    expect(state.getSnapshot()).toMatchObject({ noiseBlankerEnabled: true, digitalNoiseReductionLevel: 7, dLevel: -2.5 });
+    await transport.request("get.state");
+    expect(state.getSnapshot()?.noiseBlankerLevel).toBe(0);
+    expect(state.getSnapshot()?.digitalNoiseReductionLevel).toBeUndefined();
+    client.terminate();
+    await waitFor(() => !state.isSynchronized());
+    expect(state.getSnapshot()).toBeNull();
+    await waitFor(() => state.isSynchronized(), 400);
+    expect(state.getSnapshot()?.txPowerWatts).toBe(25);
+    expect(state.getSnapshot()?.noiseBlankerLevel).toBeUndefined();
   });
 
   test.each([5, 10, 15, 20, 25, 30, 40, 50, 100])("sends integer %i W and waits for terminal result", async (value) => {
@@ -132,8 +172,8 @@ describe("FTX1Control transport against protocol simulator", () => {
   });
 });
 
-async function waitFor(condition: () => boolean): Promise<void> {
-  for (let i = 0; i < 100; i++) {
+async function waitFor(condition: () => boolean, attempts = 100): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
     if (condition()) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }

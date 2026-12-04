@@ -16,6 +16,7 @@ jest.mock("../src/runtime", () => ({
     subscribe: jest.fn(() => () => {}),
     getSnapshot: jest.fn(() => ({ radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, split: false })),
     isApplicationConnected: jest.fn(() => true),
+    hasFreshEncoderFunctions: jest.fn(() => true),
     getEncoderFunctions: jest.fn(() => [{ id: "tx.power", name: "Transmit power", available: true, parameter: "txPowerWatts" }])
   },
   transport: { request: jest.fn(), recordError: jest.fn() }
@@ -40,7 +41,7 @@ describe("action settings and commands", () => {
     expect(svg).toContain("My power");
     await action.onKeyDown({ action: key, payload: { settings } } as unknown as KeyDownEvent<RadioCommandSettings>);
     expect(request).toHaveBeenCalledWith("command", { command: "tx.power.set", value }, 12000);
-    expect(key.showOk).toHaveBeenCalled();
+    expect(key.showOk).not.toHaveBeenCalled();
     expect(key.showAlert).not.toHaveBeenCalled();
   });
 
@@ -67,6 +68,8 @@ describe("action settings and commands", () => {
     const key = makeKey({});
     await new EncoderOverrideAction().onKeyDown({ action: key, payload: { settings: { function: id } } } as unknown as KeyDownEvent<EncoderSettings>);
     expect(request).toHaveBeenCalledWith("command", { command: "encoder.override.set", value: id }, 12000);
+    expect(key.showOk).not.toHaveBeenCalled();
+    expect(key.showAlert).not.toHaveBeenCalled();
   });
 
   test("encoder rejects missing selection", async () => {
@@ -76,6 +79,14 @@ describe("action settings and commands", () => {
     expect(key.showAlert).toHaveBeenCalled();
   });
 
+  test("encoder command failure still shows an alert", async () => {
+    request.mockRejectedValue(new Error("radio_disconnected"));
+    const key = makeKey({});
+    await new EncoderOverrideAction().onKeyDown({ action: key, payload: { settings: { function: "dnr.level" } } } as unknown as KeyDownEvent<EncoderSettings>);
+    expect(key.showAlert).toHaveBeenCalled();
+    expect(key.showOk).not.toHaveBeenCalled();
+  });
+
   test("Radio Command sends one MAIN/SUB swap request without a local state change", async () => {
     const key = makeKey({});
     await new RadioCommandAction().onKeyDown({
@@ -83,7 +94,7 @@ describe("action settings and commands", () => {
     } as unknown as KeyDownEvent<RadioCommandSettings>);
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith("command", { command: "vfo.swap" }, 12000);
-    expect(key.showOk).toHaveBeenCalled();
+    expect(key.showOk).not.toHaveBeenCalled();
     expect(key.showAlert).not.toHaveBeenCalled();
   });
 
@@ -96,7 +107,7 @@ describe("action settings and commands", () => {
     const key = makeKey(settings);
     await new RadioCommandAction().onKeyDown({ action: key, payload: { settings } } as unknown as KeyDownEvent<RadioCommandSettings>);
     expect(request).toHaveBeenCalledWith("command", fields, 12000);
-    expect(key.showOk).toHaveBeenCalled();
+    expect(key.showOk).not.toHaveBeenCalled();
   });
 
   test("Radio Command alerts on invalid SPLIT mode without sending a command", async () => {

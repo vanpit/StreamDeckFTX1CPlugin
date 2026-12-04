@@ -69,7 +69,7 @@ test("built plugin registers actions and dispatches persisted settings through t
     expect(svg).toContain(">40</text>");
     expect(svg).toContain("Custom");
     deckSocket!.send(JSON.stringify({ ...base, event: "keyDown", payload: { coordinates: { column: 0, row: 0 }, settings } }));
-    await waitFor(() => deckMessages.some((m) => m.event === "showOk"));
+    await waitFor(() => radioMessages.some((m) => m.command === "tx.power.set"));
     expect(radioMessages.find((m) => m.type === "command")).toMatchObject({ command: "tx.power.set", value: 40 });
     expect(deckMessages.some((m) => m.event === "showAlert")).toBe(false);
 
@@ -79,7 +79,7 @@ test("built plugin registers actions and dispatches persisted settings through t
     await waitFor(() => radioMessages.some((m) => m.command === "split.set"));
     expect(radioMessages.find((m) => m.command === "vfo.swap")).not.toHaveProperty("value");
     expect(radioMessages.find((m) => m.command === "split.set")).toMatchObject({ value: false });
-    expect(deckMessages.filter((m) => m.event === "showOk")).toHaveLength(3);
+    expect(deckMessages.filter((m) => m.event === "showOk")).toHaveLength(0);
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       const exited = new Promise<void>((resolve) => child!.once("exit", () => resolve()));

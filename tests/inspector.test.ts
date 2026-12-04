@@ -96,6 +96,18 @@ test("encoder selection and name survive settings and asynchronous discovery in 
   expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", context: "ui-id", payload: { function: "tx.power", displayName: "Receiver" } });
 });
 
+test("encoder list displays the plugin's stable-ID label and preserves IDs", () => {
+  const ui = inspector("encoder", { function: "nb.level" });
+  ui.receive({ event: "sendToPropertyInspector", payload: { event: "config", encoderFunctions: [
+    { id: "nb.level", name: "Noise blanker level", shortName: "NB", displayLabel: "NR", available: true },
+    { id: "future", name: "Long name", shortName: "SHORT", displayLabel: "SHORT", available: false }
+  ], diagnostics: {}, radioConnected: true } });
+  expect(ui.elements.function.options.map(option => [option.text, option.value])).toEqual([
+    ["Select a function", ""], ["NR", "nb.level"], ["SHORT (unavailable)", "future"]
+  ]);
+  expect(ui.elements.function.value).toBe("nb.level");
+});
+
 test("Radio Command exposes and persists Swap MAIN/SUB and SPLIT modes", () => {
   const ui = inspector("radio", { function: "split", splitMode: "toggle" });
   ui.receive({ event: "didReceiveSettings", payload: { settings: { function: "split", splitMode: "toggle" } } });

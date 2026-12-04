@@ -2,7 +2,7 @@ import streamDeck from "@elgato/streamdeck";
 import { RadioCommandAction } from "./actions/radio-command";
 import { EncoderOverrideAction } from "./actions/encoder-override";
 import { radioState, setRuntimeHandlers, transport } from "./runtime";
-import { DEFAULT_SERVER_URL, EncoderFunction } from "./protocol";
+import { DEFAULT_SERVER_URL, EncoderFunction, encoderDisplayName } from "./protocol";
 import { errorText } from "./transport";
 
 type GlobalSettings = { serverUrl?: string; encoderFunctions?: EncoderFunction[] };
@@ -13,7 +13,7 @@ async function sendConfig(): Promise<void> {
     event: "config",
     serverUrl: globals.serverUrl || DEFAULT_SERVER_URL,
     radioConnected: radioState.getSnapshot()?.radioConnected ?? null,
-    encoderFunctions: radioState.getEncoderFunctions(),
+    encoderFunctions: radioState.getEncoderFunctions().map((item) => ({ ...item, displayLabel: encoderDisplayName(item) })),
     stale: !radioState.isSynchronized(),
     diagnostics: transport.getDiagnostics()
   });
@@ -64,7 +64,7 @@ streamDeck.ui.onSendToPlugin((event) => {
 async function initialize(): Promise<void> {
   await streamDeck.connect();
   globals = await streamDeck.settings.getGlobalSettings<GlobalSettings>();
-  if (Array.isArray(globals.encoderFunctions)) radioState.setEncoderFunctions(globals.encoderFunctions);
+  if (Array.isArray(globals.encoderFunctions)) radioState.setEncoderFunctions(globals.encoderFunctions, false);
   transport.connect(globals.serverUrl || DEFAULT_SERVER_URL);
 }
 

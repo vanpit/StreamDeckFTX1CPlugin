@@ -1,0 +1,223 @@
+import { EncoderOverrideAction, EncoderSettings } from "../src/actions/encoder-override";
+import { radioState, transport } from "../src/runtime";
+import type { DidReceiveSettingsEvent, KeyDownEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
+
+jest.mock("@elgato/streamdeck", () => ({
+  __esModule: true,
+  default: { logger: { info: jest.fn(), warn: jest.fn() } },
+  SingletonAction: class {},
+  action: () => (target: unknown) => target
+}));
+jest.mock("../src/runtime", () => {
+  const { SharedRadioState } = jest.requireActual("../src/state");
+  return { radioState: new SharedRadioState(), transport: { request: jest.fn(), recordError: jest.fn() } };
+});
+
+const percent = { rawMinimum: 0, rawMaximum: 255, format: "percent", unit: "%", direction: "ascending" };
+const capabilities = [
+  { id: "tx.power", name: "TX power", parameter: "txPowerWatts", unit: "W", available: true },
+  { id: "main.volume", name: "MAIN volume", parameter: "mainVolumeLevel", unit: null, available: true },
+  { id: "sub.volume", name: "SUB volume", parameter: "subVolumeLevel", unit: null, available: true },
+  { id: "main.rfGain", name: "MAIN RF", parameter: "mainRfGainLevel", unit: null, available: true, presentation: percent },
+  { id: "sub.rfGain", name: "SUB RF", parameter: "subRfGainLevel", unit: null, available: true, presentation: percent },
+  { id: "main.squelch", name: "MAIN SQL", parameter: "mainSquelchLevel", unit: null, available: true, presentation: percent },
+  { id: "sub.squelch", name: "SUB SQL", parameter: "subSquelchLevel", unit: null, available: true, presentation: percent },
+  { id: "nb.level", name: "Noise blanker", shortName: "NB", parameter: "noiseBlankerLevel", enabledParameter: "noiseBlankerEnabled", unit: null, available: true },
+  { id: "dnr.level", name: "Digital noise reduction", parameter: "digitalNoiseReductionLevel", enabledParameter: "digitalNoiseReductionEnabled", unit: null, available: true },
+  { id: "dLevel", name: "D-Level", parameter: "dLevel", unit: "dB", available: true },
+  { id: "future", name: "Future", shortName: "NEW", parameter: "nested.value", unit: null, available: true }
+];
+const snapshot = {
+  radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 50, mainVolumeLevel: 120, subVolumeLevel: 90,
+  mainRfGainLevel: 128, subRfGainLevel: 129, mainSquelchLevel: 130, subSquelchLevel: 131,
+  noiseBlankerLevel: 0, noiseBlankerEnabled: false, digitalNoiseReductionLevel: 7,
+  digitalNoiseReductionEnabled: true, dLevel: -2.5, nested: { value: false },
+  encoder: { overrideActive: false, overrideFunction: null }
+};
+
+function makeKey(settings: EncoderSettings) {
+  return {
+    id: "key", isKey: () => true, settings,
+    getSettings: jest.fn(async () => settings),
+    setImage: jest.fn(async (_image: string) => {}),
+    showOk: jest.fn(async () => {}), showAlert: jest.fn(async () => {})
+  };
+}
+function image(key: ReturnType<typeof makeKey>): string {
+  const call = key.setImage.mock.calls.at(-1);
+  if (!call) throw new Error("Missing image");
+  return Buffer.from(call[0].split(",")[1], "base64").toString();
+}
+const settle = () => new Promise(resolve => setTimeout(resolve, 70));
+
+beforeEach(() => {
+  radioState.clearOnDisconnect();
+  radioState.setApplicationConnected(true);
+  radioState.setEncoderFunctions(capabilities);
+  radioState.applyFullState(snapshot);
+});
+
+test.each([
+  ["tx.power", "RF POWER", "25 W"], ["main.volume", "AF MAIN", "120"], ["sub.volume", "AF SUB", "90"],
+  ["main.rfGain", "RF MAIN", "50%"], ["sub.rfGain", "RF SUB", "51%"],
+  ["main.squelch", "SQL MAIN", "51%"], ["sub.squelch", "SQL SUB", "51%"],
+  ["nb.level", "NR", "0"], ["dnr.level", "DNR", "7"], ["dLevel", "D-LEVEL", "-2.5 dB"],
+  ["future", "NEW", "false"]
+])("renders discovered value for %s without requiring an active override", async (id, name, value) => {
+  const key = makeKey({ function: id });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  await settle();
+  const label = [...image(key).matchAll(/fill="#e8edf3">([^<]+)<\/text>/g)].map(match => match[1]).join(" ");
+  expect(label).toBe(name);
+  expect(image(key)).toContain(`>${value}</text>`);
+  if (["main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel"].includes(id)) {
+    const valueSize = image(key).match(/font-size="([\d.]+)"[^>]*fill="#(?:8bbcff|7a8796)"/);
+    expect(Number(valueSize?.[1])).toBeGreaterThan(24);
+  }
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test("percent values update from state, retain raw values and clear on disconnect until resynchronized", async () => {
+  const key = makeKey({ function: "main.rfGain", displayName: "Custom" });
+  const action = new EncoderOverrideAction();
+  radioState.applyChanged({ mainRfGainLevel: null });
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).toContain(">—</text>");
+  radioState.applyChanged({ mainRfGainLevel: 0 });
+  await settle();
+  expect(image(key)).toContain(">0%</text>");
+  expect(image(key)).toContain(">Custom</text>");
+  radioState.applyChanged({ mainRfGainLevel: 255, encoder: { overrideActive: true, overrideFunction: "main.rfGain" } });
+  await settle();
+  expect(image(key)).toContain(">100%</text>");
+  expect(image(key)).toContain('stroke="#4a91ff"');
+  expect(radioState.getSnapshot()?.mainRfGainLevel).toBe(255);
+  radioState.applyChanged({ radioConnected: false });
+  await settle();
+  expect(image(key)).toContain(">—</text>");
+  expect(image(key)).not.toContain(">100%</text>");
+  radioState.applyChanged({ radioConnected: true });
+  await settle();
+  expect(image(key)).toContain(">—</text>");
+  radioState.setEncoderFunctions(capabilities);
+  radioState.applyChanged({ mainRfGainLevel: 128 });
+  await settle();
+  expect(image(key)).toContain(">50%</text>");
+  const imageCount = key.setImage.mock.calls.length;
+  radioState.applyChanged({ mainRfGainLevel: 127 });
+  await settle();
+  expect(image(key)).toContain(">50%</text>");
+  expect(key.setImage).toHaveBeenCalledTimes(imageCount);
+  radioState.setApplicationConnected(false);
+  radioState.clearOnDisconnect();
+  await settle();
+  expect(image(key)).toContain(">—</text>");
+  key.settings.showValue = false;
+  action.onDidReceiveSettings({ action: key, payload: { settings: key.settings } } as unknown as DidReceiveSettingsEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).not.toContain(">—</text>");
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test.each(["main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch"])("%s shows unknown without a discovered reading", async (id) => {
+  const info = capabilities.find(item => item.id === id);
+  if (!info) throw new Error("Missing test capability");
+  radioState.applyChanged({ [info.parameter]: null });
+  const key = makeKey({ function: id });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).toContain(">—</text>");
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test("cached or legacy capabilities do not present unverified model defaults as radio readings", async () => {
+  const key = makeKey({ function: "main.rfGain" });
+  radioState.setEncoderFunctions(capabilities, false);
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).toContain(">—</text>");
+  const legacy = capabilities.map(item => ({ ...item, presentation: null }));
+  radioState.setEncoderFunctions(legacy);
+  await settle();
+  expect(image(key)).toContain(">—</text>");
+  radioState.setEncoderFunctions(capabilities);
+  await settle();
+  expect(image(key)).toContain(">50%</text>");
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test("server changes, active assignment and DSP off state update independently and coalesce", async () => {
+  const key = makeKey({ function: "dnr.level", displayName: "Mine" });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  await settle();
+  jest.mocked(transport.request).mockResolvedValue({ type: "response", success: true });
+  await action.onKeyDown({ action: key, payload: { settings: key.settings } } as unknown as KeyDownEvent<EncoderSettings>);
+  expect(image(key)).toContain(">7</text>");
+  radioState.applyChanged({ digitalNoiseReductionLevel: 6 });
+  radioState.applyChanged({ digitalNoiseReductionLevel: 0, digitalNoiseReductionEnabled: false,
+    encoder: { overrideActive: true, overrideFunction: "dnr.level" } });
+  await settle();
+  expect(key.setImage).toHaveBeenCalledTimes(2);
+  expect(image(key)).toContain(">Mine</text>");
+  expect(image(key)).toContain(">0</text>");
+  expect(image(key)).toContain('fill="#7a8796"');
+  expect(image(key)).toContain('stroke="#4a91ff"');
+  radioState.applyChanged({ encoder: { overrideActive: false, overrideFunction: null } });
+  await settle();
+  expect(image(key)).toContain('stroke="#3a3f46"');
+  expect(image(key)).toContain('fill="#7a8796"');
+  const count = key.setImage.mock.calls.length;
+  radioState.applyChanged({ mainVolumeLevel: 99 });
+  await settle();
+  expect(key.setImage).toHaveBeenCalledTimes(count);
+  key.settings.displayName = "";
+  action.onDidReceiveSettings({ action: key, payload: { settings: key.settings } } as unknown as DidReceiveSettingsEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).toContain(">DNR</text>");
+  key.settings.showValue = false;
+  action.onDidReceiveSettings({ action: key, payload: { settings: key.settings } } as unknown as DidReceiveSettingsEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).not.toContain(">0</text>");
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test("hides unavailable or disconnected values and waits for fresh values after reconnect", async () => {
+  const key = makeKey({ function: "dLevel" });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  await settle();
+  for (const value of [null, NaN, undefined]) {
+    radioState.applyChanged({ dLevel: value });
+    await settle();
+    expect(image(key)).not.toContain("dB</text>");
+    expect(image(key)).not.toMatch(/>NaN|>null|>undefined/);
+  }
+  radioState.applyChanged({ dLevel: 0 });
+  await settle();
+  expect(image(key)).toContain(">0 dB</text>");
+  radioState.applyChanged({ radioConnected: false });
+  await settle();
+  expect(image(key)).toContain(">RADIO OFF</text>");
+  expect(image(key)).not.toContain("dB</text>");
+  radioState.applyChanged({ radioConnected: true });
+  await settle();
+  expect(image(key)).not.toContain("dB</text>");
+  radioState.applyChanged({ dLevel: 25 });
+  await settle();
+  expect(image(key)).toContain(">25 dB</text>");
+  radioState.setApplicationConnected(false);
+  radioState.clearOnDisconnect();
+  await settle();
+  expect(image(key)).toContain(">APP OFF</text>");
+  expect(image(key)).not.toContain("dB</text>");
+  radioState.setApplicationConnected(true);
+  radioState.applyFullState(snapshot);
+  await settle();
+  expect(image(key)).toContain(">-2.5 dB</text>");
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});

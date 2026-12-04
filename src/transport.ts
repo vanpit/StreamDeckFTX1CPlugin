@@ -1,6 +1,6 @@
 import WebSocket from "ws";
 import streamDeck from "@elgato/streamdeck";
-import { DEFAULT_SERVER_URL, EncoderFunction, PROTOCOL_VERSION, ProtocolEnvelope } from "./protocol";
+import { DEFAULT_SERVER_URL, EncoderFunction, PROTOCOL_VERSION, ProtocolEnvelope, stateValue } from "./protocol";
 import { SharedRadioState } from "./state";
 
 type Diagnostics = {
@@ -46,6 +46,7 @@ export class FtxTransport {
   private reconnectDelay = 2000;
   private url = DEFAULT_SERVER_URL;
   private acknowledged = false;
+  private discoverySequence = 0;
   private diagnostics: Diagnostics = { websocket: "disconnected", protocolVersion: "unknown", lastCommand: "", lastResponse: "", lastError: "" };
 
   constructor(private state: SharedRadioState, private handlers: TransportHandlers = {}) {}
@@ -145,8 +146,10 @@ export class FtxTransport {
   }
 
   async discoverEncoderFunctions(): Promise<void> {
+    const sequence = ++this.discoverySequence;
     try {
       const response = await this.request("get.encoderFunctions");
+      if (sequence !== this.discoverySequence) return;
       const data = response.data;
       if (!data || typeof data !== "object" || !("functions" in data) || !Array.isArray(data.functions)) {
         throw new Error("Invalid get.encoderFunctions response: data.functions must be an array");
@@ -156,12 +159,33 @@ export class FtxTransport {
             !("name" in item) || typeof item.name !== "string" || !("available" in item) || typeof item.available !== "boolean") {
           throw new Error("Invalid encoder capability entry");
         }
+        for (const field of ["parameter", "shortName", "unit", "enabledParameter"] as const) {
+          const value = (item as Record<string, unknown>)[field];
+          if (value !== undefined && value !== null && typeof value !== "string") {
+            throw new Error(`Invalid encoder capability ${field}`);
+          }
+        }
+        const presentation = (item as Record<string, unknown>).presentation;
+        if (presentation !== undefined && presentation !== null) {
+          if (typeof presentation !== "object" || Array.isArray(presentation) ||
+              !("format" in presentation) || typeof presentation.format !== "string") {
+            throw new Error("Invalid encoder capability presentation");
+          }
+          if (presentation.format === "percent") {
+            const p = presentation as Record<string, unknown>;
+            if (typeof p.rawMinimum !== "number" || !Number.isFinite(p.rawMinimum) ||
+                typeof p.rawMaximum !== "number" || !Number.isFinite(p.rawMaximum) ||
+                p.rawMaximum <= p.rawMinimum || (p.direction !== "ascending" && p.direction !== "descending") ||
+                p.unit !== "%") throw new Error("Invalid percent presentation metadata");
+          }
+        }
         return item as EncoderFunction;
       });
       streamDeck.logger.info(`Capability Discovery: ${JSON.stringify(functions)}`);
       this.state.setEncoderFunctions(functions);
       await this.handlers.onEncoderFunctions?.(functions);
     } catch (error) {
+      if (sequence === this.discoverySequence) this.state.setEncoderFunctions(this.state.getEncoderFunctions(), false);
       this.recordError(`Capability Discovery failed: ${errorText(error)}`);
     }
   }
@@ -199,16 +223,26 @@ export class FtxTransport {
         void this.discoverEncoderFunctions();
         break;
       case "state":
+        const previousFullConnection = this.state.getSnapshot()?.radioConnected;
         this.state.applyFullState(message.data);
+        if (previousFullConnection !== undefined && previousFullConnection !== this.state.getSnapshot()?.radioConnected) {
+          void this.discoverEncoderFunctions();
+        }
         if (this.acknowledged && this.state.isSynchronized() && this.handshakeTimer) {
           clearTimeout(this.handshakeTimer);
           this.handshakeTimer = null;
         }
         break;
       case "state.changed":
-        const previousConnection = this.state.getSnapshot()?.radioConnected;
+        const previousState = this.state.getSnapshot();
         this.state.applyChanged(message.data);
-        if (previousConnection !== this.state.getSnapshot()?.radioConnected) void this.discoverEncoderFunctions();
+        const nextState = this.state.getSnapshot();
+        const hasValue = (value: unknown) => typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
+        if (previousState?.radioConnected !== nextState?.radioConnected ||
+            (previousState && nextState && this.state.getEncoderFunctions().some((info) =>
+              !!info.parameter && hasValue(stateValue(previousState, info.parameter)) !== hasValue(stateValue(nextState, info.parameter))))) {
+          void this.discoverEncoderFunctions();
+        }
         break;
     }
     if (typeof message.requestId !== "string") return;
@@ -248,6 +282,13 @@ export class FtxTransport {
       this.recordError(error.message);
       pending.reject(error);
     } else {
+      if (pending.type === "get.state" && message.type === "response") {
+        const previousConnection = this.state.getSnapshot()?.radioConnected;
+        this.state.applyFullState(data);
+        if (previousConnection !== undefined && previousConnection !== this.state.getSnapshot()?.radioConnected) {
+          void this.discoverEncoderFunctions();
+        }
+      }
       pending.resolve(message);
     }
   }

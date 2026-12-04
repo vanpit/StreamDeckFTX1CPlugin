@@ -65,7 +65,6 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
       } else {
         throw new Error(`Unsupported radio command: ${String(settings.function)}`);
       }
-      await ev.action.showOk();
     } catch (error) {
       transport.recordError(`showAlert radio action ${ev.action.id}: ${errorText(error)}`);
       await ev.action.showAlert();

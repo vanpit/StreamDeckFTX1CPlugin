@@ -64,11 +64,13 @@ For Encoder Override:
 
 1. Select an encoder function discovered from FTX1Control.
 2. Optionally set a display name.
-3. Enable or disable current-value display. Protocol 1.0 exposes a current value only for transmit power; other encoder parameter values are not available.
+3. Enable or disable current-value display. The discovered parameter metadata links each function to its value and optional unit in the radio state. NB and DNR values are dimmed when the function is off; the blue border independently marks the active temporary encoder assignment.
 
 The encoder list is discovered from FTX1Control; use **Refresh available functions** to refresh availability. A cached list can be shown while disconnected.
 
-Pressing the key sends a command once the initial radio snapshot has been received. Power commands show success only after the server confirms the requested value. The key state is updated from FTX1Control state notifications and snapshot responses, not optimistically. The optional display name is drawn on the key; Stream Deck's own title remains independent.
+Values come from FTX1Control, not from plugin-predicted encoder changes. RF gain and squelch are displayed as rounded percentages using the discovered presentation range and direction. Unknown or disconnected percentage values show “—” until fresh capabilities and a reading arrive; older servers without presentation metadata also show “—” because their values may be unconfirmed model defaults. The application represents NB/DNR OFF as level 0 and does not retain a previous level. RF gain and squelch readings start unknown and are updated by CAT readings or reports; an encoder change may be published before the CAT write completes and invalidated if it fails.
+
+Pressing the key sends a command once the initial radio snapshot has been received. Successful commands do not show a confirmation overlay; errors still show an alert. The key state is updated from FTX1Control state notifications and snapshot responses, not optimistically. The optional display name is drawn on the key; Stream Deck's own title remains independent.
 
 ## Diagnostics
 

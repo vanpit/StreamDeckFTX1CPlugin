@@ -1,5 +1,5 @@
 import { SharedRadioState } from "../src/state";
-import { EncoderFunction } from "../src/protocol";
+import { EncoderFunction, encoderDisplayName, encoderValue, stateValue } from "../src/protocol";
 
 describe("SharedRadioState", () => {
   test("full state and changed state merge without optimistic updates", () => {
@@ -15,6 +15,34 @@ describe("SharedRadioState", () => {
     });
     state.applyChanged({ txPowerWatts: 40, split: true });
     expect(state.getSnapshot()).toMatchObject({ txPowerWatts: 40, split: true });
+  });
+
+  describe("encoder value presentation", () => {
+      const percent: EncoderFunction = { id: "future", name: "Future", available: true,
+        presentation: { format: "percent", rawMinimum: 10, rawMaximum: 30, direction: "ascending", unit: "%" } };
+      test.each([[10, "0%"], [20, "50%"], [30, "100%"], [19, "45%"]])("converts %i in an arbitrary range", (raw, expected) => {
+        expect(encoderValue(percent, raw)).toBe(expected);
+      });
+      test("honors a descending scale", () => {
+        const reverse = { ...percent, presentation: { ...percent.presentation!, direction: "descending" } };
+        expect(encoderValue(reverse, 10)).toBe("100%");
+        expect(encoderValue(reverse, 30)).toBe("0%");
+        expect(encoderValue(reverse, 19)).toBe("55%");
+      });
+      test.each([null, undefined, NaN, -1, 31, true])("does not invent a percentage for %s", (raw) => {
+        expect(encoderValue(percent, raw)).toBeUndefined();
+      });
+      test("rejects malformed or unknown presentation rather than displaying a misleading value", () => {
+        expect(encoderValue({ ...percent, presentation: { ...percent.presentation!, rawMaximum: 10 } }, 10)).toBeUndefined();
+        expect(encoderValue({ ...percent, presentation: { ...percent.presentation!, direction: "unknown" } }, 10)).toBeUndefined();
+        expect(encoderValue({ ...percent, presentation: { ...percent.presentation!, format: "unknown" } }, 10)).toBeUndefined();
+      });
+      test("legacy RF metadata is unknown but other functions retain raw values", () => {
+        expect(encoderValue({ id: "sub.rfGain", name: "RF", available: true }, 128)).toBeUndefined();
+        expect(encoderValue({ id: "nb.level", name: "NB", available: true }, 7)).toBe("7");
+        expect(encoderValue({ id: "dLevel", name: "D", unit: "dB", available: true }, 25)).toBe("25 dB");
+        expect(encoderValue({ ...percent, id: "nb.level" }, 20)).toBe("50%");
+      });
   });
 
   test("preserves compatibility with states that do not include SPLIT", () => {
@@ -41,5 +69,41 @@ describe("SharedRadioState", () => {
     ];
     state.setEncoderFunctions(functions);
     expect(state.getEncoderFunctions()).toEqual(functions);
+  });
+
+  test("retains arbitrary state fields, including zero and null, and replaces changed top-level objects", () => {
+    const state = new SharedRadioState();
+    state.applyFullState({ radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 50,
+      noiseBlankerLevel: 0, noiseBlankerEnabled: false, receiver: { level: 7, enabled: true } });
+    state.applyChanged({ noiseBlankerLevel: 4, receiver: { level: 0 } });
+    expect(stateValue(state.getSnapshot(), "noiseBlankerEnabled")).toBe(false);
+    expect(stateValue(state.getSnapshot(), "receiver.level")).toBe(0);
+    expect(stateValue(state.getSnapshot(), "receiver.enabled")).toBeUndefined();
+    state.applyChanged({ noiseBlankerLevel: null });
+    expect(stateValue(state.getSnapshot(), "noiseBlankerLevel")).toBeNull();
+  });
+
+  test("does not reuse values from the previous radio connection", () => {
+    const state = new SharedRadioState();
+    state.applyFullState({ radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 50, digitalNoiseReductionLevel: 7 });
+    state.applyChanged({ radioConnected: false });
+    state.applyChanged({ digitalNoiseReductionLevel: 8 });
+    state.applyChanged({ radioConnected: true });
+    expect(stateValue(state.getSnapshot(), "digitalNoiseReductionLevel")).toBeUndefined();
+    state.applyChanged({ digitalNoiseReductionLevel: 0 });
+    expect(stateValue(state.getSnapshot(), "digitalNoiseReductionLevel")).toBe(0);
+  });
+
+  test.each([
+    ["tx.power", "RF POWER"], ["main.volume", "AF MAIN"], ["sub.volume", "AF SUB"],
+    ["main.rfGain", "RF MAIN"], ["sub.rfGain", "RF SUB"], ["main.squelch", "SQL MAIN"],
+    ["sub.squelch", "SQL SUB"], ["nb.level", "NR"], ["dnr.level", "DNR"], ["dLevel", "D-LEVEL"]
+  ])("uses the stable ID for the display label of %s", (id, label) => {
+    expect(encoderDisplayName({ id, name: "Server name", shortName: "Different", available: true })).toBe(label);
+  });
+
+  test("uses server short name and then name for future functions", () => {
+    expect(encoderDisplayName({ id: "future", name: "Long", shortName: "Short", available: true })).toBe("Short");
+    expect(encoderDisplayName({ id: "future", name: "Long", available: true })).toBe("Long");
   });
 });

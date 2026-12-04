@@ -45,7 +45,7 @@
   function renderFunctions() {
     const select = byId("function");
     select.replaceChildren(new Option("Select a function", ""));
-    for (const item of capabilities) select.add(new Option(item.name + (item.available ? "" : " (unavailable)"), item.id));
+    for (const item of capabilities) select.add(new Option((item.displayLabel || item.shortName || item.name || item.id) + (item.available ? "" : " (unavailable)"), item.id));
     if (settings.function && !capabilities.some(item => item.id === settings.function)) {
       select.add(new Option(settings.function + " (not discovered)", settings.function));
     }
