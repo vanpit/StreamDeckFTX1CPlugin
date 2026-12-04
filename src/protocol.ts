@@ -76,7 +76,8 @@ export function encoderValue(info: EncoderFunction | undefined, raw: unknown): s
     return `${Math.round((presentation.direction === "descending" ? 1 - fraction : fraction) * 100)}%`;
   }
   const unit = info.unit === undefined && info.parameter === "txPowerWatts" ? "W" : info.unit;
-  return `${raw}${unit ? ` ${unit}` : ""}`;
+  const value = info.id === "dLevel" && typeof raw === "number" ? raw.toFixed(1) : raw;
+  return `${value}${unit ? ` ${unit}` : ""}`;
 }
 
 export function encoderShowsUnknown(id: string | undefined, info: EncoderFunction | undefined): boolean {

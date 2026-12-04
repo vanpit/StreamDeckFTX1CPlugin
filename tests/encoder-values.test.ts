@@ -242,7 +242,7 @@ test("shows a hyphen for unavailable values and waits for fresh values after rec
   }
   radioState.applyChanged({ dLevel: 0 });
   await settle();
-  expect(image(key)).toContain(">0 dB</text>");
+  expect(image(key)).toContain(">0.0 dB</text>");
   radioState.applyChanged({ radioConnected: false });
   await settle();
   expect(image(key)).toContain(">-</text>");
@@ -253,7 +253,7 @@ test("shows a hyphen for unavailable values and waits for fresh values after rec
   expect(image(key)).not.toContain("dB</text>");
   radioState.applyChanged({ dLevel: 25 });
   await settle();
-  expect(image(key)).toContain(">25 dB</text>");
+  expect(image(key)).toContain(">25.0 dB</text>");
   radioState.setApplicationConnected(false);
   radioState.clearOnDisconnect();
   await settle();

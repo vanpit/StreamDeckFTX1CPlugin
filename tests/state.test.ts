@@ -52,9 +52,15 @@ describe("SharedRadioState", () => {
       test("legacy RF metadata is unknown but other functions retain raw values", () => {
         expect(encoderValue({ id: "sub.rfGain", name: "RF", available: true }, 128)).toBeUndefined();
         expect(encoderValue({ id: "nb.level", name: "NB", available: true }, 7)).toBe("7");
-        expect(encoderValue({ id: "dLevel", name: "D", unit: "dB", available: true }, 25)).toBe("25 dB");
+        expect(encoderValue({ id: "dLevel", name: "D", unit: "dB", available: true }, 25)).toBe("25.0 dB");
         expect(encoderValue({ ...percent, id: "nb.level" }, 20)).toBe("50%");
       });
+      test.each([[-11.5, "-11.5 dB"], [-11, "-11.0 dB"], [-10.5, "-10.5 dB"], [-10, "-10.0 dB"]])(
+        "formats D-LEVEL value %s with one decimal place",
+        (raw, expected) => {
+          expect(encoderValue({ id: "dLevel", name: "D", unit: "dB", available: true }, raw)).toBe(expected);
+        }
+      );
   });
 
   test("preserves compatibility with states that do not include SPLIT", () => {
