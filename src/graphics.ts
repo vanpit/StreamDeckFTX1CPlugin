@@ -79,3 +79,32 @@ export function encoderSvg(name: string, options: { active: boolean; unavailable
     ${status ? `<text x="72" y="17" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="#d5d9de">${escapeXml(status)}</text>` : ""}
   </svg>`;
 }
+
+export function swapMainSubSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+    <rect width="144" height="144" rx="18" fill="#20242a"/>
+    <rect x="5" y="5" width="134" height="134" rx="14" fill="none" stroke="#3a3f46" stroke-width="3"/>
+    <text x="13" y="57" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#e8edf3">MAIN</text>
+    <text x="131" y="57" text-anchor="end" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#e8edf3">SUB</text>
+    <path d="M66 52H79M79 52l-7-7M79 52l-7 7" fill="none" stroke="#66b3ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="13" y="101" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#e8edf3">SUB</text>
+    <text x="131" y="101" text-anchor="end" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#e8edf3">MAIN</text>
+    <path d="M79 96H66M66 96l7-7M66 96l7 7" fill="none" stroke="#66b3ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+export function splitSvg(split: boolean | null, options: { connected: boolean; radioConnected: boolean }): string {
+  const active = split === true;
+  const state = split === null ? "?" : active ? "ON" : "OFF";
+  const border = !options.connected || !options.radioConnected ? "#7a7f87" : active ? "#38c978" : "#3a3f46";
+  const accent = active ? "#38c978" : "#bfc7d1";
+  const status = !options.connected ? "APP OFF" : !options.radioConnected ? "RADIO OFF" : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+    <rect width="144" height="144" rx="18" fill="#20242a"/>
+    <rect x="5" y="5" width="134" height="134" rx="14" fill="none" stroke="${border}" stroke-width="${active ? 7 : 3}"/>
+    ${status ? `<text x="72" y="18" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="#d5d9de">${status}</text>` : ""}
+    <text x="72" y="52" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#e8edf3">SPLIT</text>
+    <text x="72" y="101" text-anchor="middle" font-family="Arial,sans-serif" font-size="42" font-weight="700" fill="${accent}">${state}</text>
+    <path d="M38 116H106M38 124H106" fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round"/>
+  </svg>`;
+}

@@ -54,11 +54,11 @@ In Stream Deck, open the FTX1Control category and add **Radio Command** or **Enc
 
 The default server is `ws://127.0.0.1:18765/radio`. Each action's Property Inspector can change the shared server address. If FTX1Control uses a different port, enter the complete WebSocket URL without credentials.
 
-For Radio Command:
+For Radio Command, select the command:
 
-1. Select `Set TX Power`.
-2. Choose one of the preset power values.
-3. Optionally set a custom display name.
+ - **Set TX Power**: choose one of the preset power values and optionally set a custom display name.
+ - **Swap MAIN/SUB**: send one swap request on each press.
+ - **SPLIT**: select **Toggle**, **ON**, or **OFF**. The key icon reflects the last radio-confirmed SPLIT state.
 
 For Encoder Override:
 

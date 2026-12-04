@@ -27,13 +27,21 @@ test("built plugin registers actions and dispatches persisted settings through t
       const send = (payload: object) => socket.send(JSON.stringify({ protocolVersion: "1.0", ...payload }));
       if (m.type === "hello") {
         send({ type: "hello.ack", sessionId: "simulated" });
-        send({ type: "state", data: { radioConnected: true, txPowerWatts: 10, maxTxPowerWatts: 100 } });
+        send({ type: "state", data: { radioConnected: true, txPowerWatts: 10, maxTxPowerWatts: 100, split: false } });
       } else if (m.type === "get.encoderFunctions") {
         send({ type: "response", requestId: m.requestId, success: true, data: { functions: [{ id: "main.volume", name: "Main volume", available: true }] } });
       } else if (m.command === "tx.power.set") {
         send({ type: "response", requestId: m.requestId, success: true, data: { status: "accepted" } });
         send({ type: "state.changed", data: { txPowerWatts: m.value } });
         send({ type: "command.result", requestId: m.requestId, success: true, data: { txPowerWatts: m.value } });
+      } else if (m.command === "vfo.swap") {
+        send({ type: "response", requestId: m.requestId, success: true, data: { status: "accepted" } });
+        send({ type: "command.result", requestId: m.requestId, success: true, data: { mainSubSwapped: true } });
+      } else if (m.command === "split.toggle" || m.command === "split.set") {
+        const split = m.command === "split.toggle" ? true : m.value;
+        send({ type: "response", requestId: m.requestId, success: true, data: { status: "accepted" } });
+        send({ type: "state.changed", data: { split } });
+        send({ type: "command.result", requestId: m.requestId, success: true, data: { split } });
       }
     }));
     deck.on("connection", (socket) => {
@@ -64,6 +72,14 @@ test("built plugin registers actions and dispatches persisted settings through t
     await waitFor(() => deckMessages.some((m) => m.event === "showOk"));
     expect(radioMessages.find((m) => m.type === "command")).toMatchObject({ command: "tx.power.set", value: 40 });
     expect(deckMessages.some((m) => m.event === "showAlert")).toBe(false);
+
+    deckSocket!.send(JSON.stringify({ ...base, event: "keyDown", payload: { coordinates: { column: 0, row: 0 }, settings: { function: "vfo.swap" } } }));
+    await waitFor(() => radioMessages.some((m) => m.command === "vfo.swap"));
+    deckSocket!.send(JSON.stringify({ ...base, event: "keyDown", payload: { coordinates: { column: 0, row: 0 }, settings: { function: "split", splitMode: "off" } } }));
+    await waitFor(() => radioMessages.some((m) => m.command === "split.set"));
+    expect(radioMessages.find((m) => m.command === "vfo.swap")).not.toHaveProperty("value");
+    expect(radioMessages.find((m) => m.command === "split.set")).toMatchObject({ value: false });
+    expect(deckMessages.filter((m) => m.event === "showOk")).toHaveLength(3);
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       const exited = new Promise<void>((resolve) => child!.once("exit", () => resolve()));

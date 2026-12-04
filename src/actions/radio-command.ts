@@ -1,13 +1,14 @@
 import { action, KeyDownEvent, SingletonAction, WillAppearEvent, WillDisappearEvent, KeyAction, DidReceiveSettingsEvent } from "@elgato/streamdeck";
 import streamDeck from "@elgato/streamdeck";
 import { errorText } from "../transport";
-import { powerSvg } from "../graphics";
+import { powerSvg, splitSvg } from "../graphics";
 import { radioState, transport } from "../runtime";
 
 export type RadioCommandSettings = {
   function?: string;
   value?: number | string;
   displayName?: string;
+  splitMode?: "toggle" | "on" | "off";
 };
 
 export const DEFAULT_POWER_VALUES = [5, 10, 15, 20, 25, 30, 50, 100];
@@ -47,9 +48,23 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
     const settings = ev.payload.settings;
     streamDeck.logger.info(`Radio key down (${ev.action.id}): ${JSON.stringify(settings)}`);
     try {
-      const value = powerValue(settings.value);
-      if (settings.function !== "tx.power.set" || value === null) throw new Error("Invalid or missing TX power function/value (expected integer 5-100 W)");
-      await transport.request("command", { command: "tx.power.set", value }, 12000);
+      if (settings.function === "tx.power.set" || settings.function === undefined) {
+        const value = powerValue(settings.value);
+        if (value === null) throw new Error("Invalid or missing TX power value (expected integer 5-100 W)");
+        await transport.request("command", { command: "tx.power.set", value }, 12000);
+      } else if (settings.function === "vfo.swap") {
+        await transport.request("command", { command: "vfo.swap" }, 12000);
+      } else if (settings.function === "split") {
+        const mode = settings.splitMode === undefined ? "toggle" : settings.splitMode;
+        const fields = mode === "toggle" ? { command: "split.toggle" }
+          : mode === "on" ? { command: "split.set", value: true }
+            : mode === "off" ? { command: "split.set", value: false }
+              : null;
+        if (!fields) throw new Error(`Invalid SPLIT mode: ${String(mode)}`);
+        await transport.request("command", fields, 12000);
+      } else {
+        throw new Error(`Unsupported radio command: ${String(settings.function)}`);
+      }
       await ev.action.showOk();
     } catch (error) {
       transport.recordError(`showAlert radio action ${ev.action.id}: ${errorText(error)}`);
@@ -72,6 +87,24 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
     const value = powerValue(settings.value);
     const snapshot = radioState.getSnapshot();
     const appConnected = radioState.isApplicationConnected();
+    if (settings.function === "split") {
+      if (typeof snapshot?.split === "boolean" && appConnected && snapshot.radioConnected) {
+        await action.setImage(snapshot.split ? "imgs/split-on" : "imgs/split-off");
+      } else {
+        const svg = splitSvg(snapshot?.split ?? null, {
+          connected: appConnected,
+          radioConnected: !!snapshot?.radioConnected
+        });
+        await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
+      }
+      return;
+    }
+    if (settings.function === "vfo.swap") {
+      await action.setState(0);
+      await action.setImage("imgs/swap-main-sub");
+      return;
+    }
+    await action.setState(0);
     const unavailable = value !== null && !!snapshot?.radioConnected && typeof snapshot.maxTxPowerWatts === "number" && value > snapshot.maxTxPowerWatts;
     const active = !!snapshot?.radioConnected && snapshot.txPowerWatts === value;
     const svg = powerSvg(value, {

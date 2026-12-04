@@ -15,11 +15,13 @@ describe("FTX1Control transport against protocol simulator", () => {
   let transport: FtxTransport;
   let state: SharedRadioState;
   let messages: Record<string, unknown>[];
-  let mode: "success" | "reject" | "terminal-failure" | "silent";
+  let mode: "success" | "reject" | "terminal-failure" | "silent" | "invalid-split-result" | "invalid-swap-result";
+  let splitState: boolean;
 
   beforeEach(async () => {
     messages = [];
     mode = "success";
+    splitState = false;
     state = new SharedRadioState();
     transport = new FtxTransport(state);
     server = new WebSocketServer({ port: 0 });
@@ -43,6 +45,14 @@ describe("FTX1Control transport against protocol simulator", () => {
             reply({ type: "response", requestId: message.requestId, success: true, data: { status: "accepted" } });
             reply({ type: "command.result", requestId: message.requestId, success: mode !== "terminal-failure",
               ...(mode === "terminal-failure" ? { error: { code: "power_not_applied", message: "Not confirmed" } } : { data: { txPowerWatts: message.value } }) });
+          } else if (message.command === "split.set" || message.command === "split.toggle") {
+            reply({ type: "response", requestId: message.requestId, success: true, data: { status: "accepted" } });
+            splitState = message.command === "split.toggle" ? !splitState : message.value as boolean;
+            reply({ type: "state.changed", data: { split: splitState } });
+            reply({ type: "command.result", requestId: message.requestId, success: true, data: { split: mode === "invalid-split-result" ? !splitState : splitState } });
+          } else if (message.command === "vfo.swap") {
+            reply({ type: "response", requestId: message.requestId, success: true, data: { status: "accepted" } });
+            reply({ type: "command.result", requestId: message.requestId, success: true, data: { mainSubSwapped: mode !== "invalid-swap-result" } });
           } else {
             reply({ type: "response", requestId: message.requestId, success: true, data: { status: "active", function: message.value } });
           }
@@ -79,6 +89,32 @@ describe("FTX1Control transport against protocol simulator", () => {
     const result = await transport.request("command", { command: "encoder.override.set", value });
     expect(result).toMatchObject({ type: "response", success: true, data: { status: "active", function: value } });
     expect(messages.at(-1)).toMatchObject({ command: "encoder.override.set", value });
+  });
+
+  test("waits for confirmed SPLIT and MAIN/SUB command results", async () => {
+    const toggled = await transport.request("command", { command: "split.toggle" });
+    expect(toggled).toMatchObject({ type: "command.result", success: true, data: { split: true } });
+    expect(messages.at(-1)).toMatchObject({ type: "command", command: "split.toggle" });
+
+    const disabled = await transport.request("command", { command: "split.set", value: false });
+    expect(disabled).toMatchObject({ type: "command.result", success: true, data: { split: false } });
+    expect(messages.at(-1)).toMatchObject({ type: "command", command: "split.set", value: false });
+
+    const swapped = await transport.request("command", { command: "vfo.swap" });
+    expect(swapped).toMatchObject({ type: "command.result", success: true, data: { mainSubSwapped: true } });
+    expect(messages.at(-1)).toMatchObject({ type: "command", command: "vfo.swap" });
+  });
+
+  test("does not resolve a SPLIT command with an unconfirmed state", async () => {
+    mode = "invalid-split-result";
+    await expect(transport.request("command", { command: "split.set", value: false })).rejects.toThrow("invalid or unconfirmed SPLIT result");
+    expect(transport.getDiagnostics().lastError).toContain("invalid or unconfirmed SPLIT result");
+  });
+
+  test("does not resolve a MAIN/SUB swap without server confirmation", async () => {
+    mode = "invalid-swap-result";
+    await expect(transport.request("command", { command: "vfo.swap" })).rejects.toThrow("invalid or unconfirmed MAIN/SUB swap result");
+    expect(transport.getDiagnostics().lastError).toContain("invalid or unconfirmed MAIN/SUB swap result");
   });
 
   test.each(["reject", "terminal-failure"] as const)("propagates %s errors with code", async (failure) => {

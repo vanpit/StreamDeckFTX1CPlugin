@@ -1,7 +1,7 @@
 import { RadioCommandAction } from "../src/actions/radio-command";
 import { EncoderOverrideAction } from "../src/actions/encoder-override";
-import { transport } from "../src/runtime";
-import type { KeyDownEvent, WillAppearEvent } from "@elgato/streamdeck";
+import { radioState, transport } from "../src/runtime";
+import type { DidReceiveSettingsEvent, KeyDownEvent, WillAppearEvent } from "@elgato/streamdeck";
 import type { RadioCommandSettings } from "../src/actions/radio-command";
 import type { EncoderSettings } from "../src/actions/encoder-override";
 
@@ -14,7 +14,7 @@ jest.mock("@elgato/streamdeck", () => ({
 jest.mock("../src/runtime", () => ({
   radioState: {
     subscribe: jest.fn(() => () => {}),
-    getSnapshot: jest.fn(() => ({ radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100 })),
+    getSnapshot: jest.fn(() => ({ radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, split: false })),
     isApplicationConnected: jest.fn(() => true),
     getEncoderFunctions: jest.fn(() => [{ id: "tx.power", name: "Transmit power", available: true, parameter: "txPowerWatts" }])
   },
@@ -23,7 +23,11 @@ jest.mock("../src/runtime", () => ({
 
 describe("action settings and commands", () => {
   const request = jest.mocked(transport.request);
-  beforeEach(() => { request.mockReset(); request.mockResolvedValue({ type: "command.result", success: true }); });
+  beforeEach(() => {
+    request.mockReset();
+    request.mockResolvedValue({ type: "command.result", success: true });
+    jest.mocked(radioState.getSnapshot).mockReturnValue({ radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, split: false });
+  });
 
   test.each([5, 10, 15, 20, 25, 30, 40, 50, 100])("renders and sends persisted %i W", async (value) => {
     const settings = { function: "tx.power.set", value, displayName: "My power" };
@@ -71,6 +75,59 @@ describe("action settings and commands", () => {
     expect(request).not.toHaveBeenCalled();
     expect(key.showAlert).toHaveBeenCalled();
   });
+
+  test("Radio Command sends one MAIN/SUB swap request without a local state change", async () => {
+    const key = makeKey({});
+    await new RadioCommandAction().onKeyDown({
+      action: key, payload: { settings: { function: "vfo.swap" } }
+    } as unknown as KeyDownEvent<RadioCommandSettings>);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("command", { command: "vfo.swap" }, 12000);
+    expect(key.showOk).toHaveBeenCalled();
+    expect(key.showAlert).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [{ function: "split" }, { command: "split.toggle" }],
+    [{ function: "split", splitMode: "toggle" }, { command: "split.toggle" }],
+    [{ function: "split", splitMode: "on" }, { command: "split.set", value: true }],
+    [{ function: "split", splitMode: "off" }, { command: "split.set", value: false }]
+  ])("Radio Command dispatches SPLIT setting %j through the server", async (settings, fields) => {
+    const key = makeKey(settings);
+    await new RadioCommandAction().onKeyDown({ action: key, payload: { settings } } as unknown as KeyDownEvent<RadioCommandSettings>);
+    expect(request).toHaveBeenCalledWith("command", fields, 12000);
+    expect(key.showOk).toHaveBeenCalled();
+  });
+
+  test("Radio Command alerts on invalid SPLIT mode without sending a command", async () => {
+    const key = makeKey({});
+    await new RadioCommandAction().onKeyDown({
+      action: key,
+      payload: { settings: { function: "split", splitMode: "invalid" } }
+    } as unknown as KeyDownEvent<RadioCommandSettings>);
+    expect(request).not.toHaveBeenCalled();
+    expect(key.showAlert).toHaveBeenCalled();
+  });
+
+  test("renders SPLIT images from confirmed server state", async () => {
+    const key = makeKey({ function: "split" });
+    const action = new RadioCommandAction();
+    action.onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(key.setImage).toHaveBeenCalledWith("imgs/split-off");
+
+    jest.mocked(radioState.getSnapshot).mockReturnValue({ radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, split: true });
+    action.onDidReceiveSettings({ action: key, payload: { settings: { function: "split" } } } as unknown as DidReceiveSettingsEvent<RadioCommandSettings>);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(key.setImage).toHaveBeenLastCalledWith("imgs/split-on");
+  });
+
+  test("renders the swap icon when MAIN/SUB swap is selected", async () => {
+    const key = makeKey({ function: "vfo.swap" });
+    await new RadioCommandAction().onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(key.setImage).toHaveBeenCalledWith("imgs/swap-main-sub");
+  });
 });
 
 function makeKey(settings: object) {
@@ -79,6 +136,7 @@ function makeKey(settings: object) {
     isKey: () => true,
     getSettings: jest.fn(async () => settings),
     setImage: jest.fn(async (_image: string) => {}),
+    setState: jest.fn(async (_state: number) => {}),
     showOk: jest.fn(async () => {}),
     showAlert: jest.fn(async () => {})
   };

@@ -5,6 +5,7 @@ export type RadioState = {
   radioConnected: boolean;
   txPowerWatts: number | null;
   maxTxPowerWatts: number | null;
+  split?: boolean;
   encoder?: {
     overrideActive: boolean;
     overrideFunction: string | null;

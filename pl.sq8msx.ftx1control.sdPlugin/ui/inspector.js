@@ -1,5 +1,7 @@
 (() => {
-  const radio = document.body.dataset.action === "radio";
+  const actionType = document.body.dataset.action;
+  const radio = actionType === "radio";
+  const encoder = actionType === "encoder";
   const byId = (id) => document.getElementById(id);
   const diagnostic = byId("diagnostics");
   diagnostic.innerHTML = `<label>WebSocket address <input id="serverUrl"></label>
@@ -11,24 +13,34 @@
     <dt>Last response</dt><dd id="lastResponse">none</dd>
     <dt>Last error</dt><dd id="lastError">none</dd></dl>`;
   let socket, actionInfo, inspectorUuid, settings = {}, capabilities = [];
-  const settingIds = radio ? ["function", "value", "displayName"] : ["function", "displayName", "showValue"];
+  const settingIds = radio ? ["function", "value", "displayName", "splitMode"] : ["function", "displayName", "showValue"];
   for (const id of settingIds) byId(id).disabled = true;
 
   function send(event, payload) {
     socket.send(JSON.stringify({ event, action: actionInfo.action, context: inspectorUuid, payload }));
   }
   function renderSettings() {
-    byId("displayName").value = settings.displayName || "";
     if (radio) {
+      byId("displayName").value = settings.displayName || "";
       byId("function").value = settings.function || "tx.power.set";
+      byId("splitMode").value = settings.splitMode || "toggle";
       const value = String(settings.value ?? 25);
       const select = byId("value");
       if (![...select.options].some(option => option.value === value)) select.add(new Option(`${value} W`, value));
       select.value = value;
+      updateRadioSettingsVisibility();
     } else {
+      byId("displayName").value = settings.displayName || "";
       byId("showValue").checked = settings.showValue !== false;
       renderFunctions();
     }
+  }
+  function updateRadioSettingsVisibility() {
+    const power = byId("function").value === "tx.power.set";
+    const split = byId("function").value === "split";
+    byId("powerSetting").hidden = !power;
+    byId("splitModeSetting").hidden = !split;
+    byId("displayNameSetting").hidden = !power;
   }
   function renderFunctions() {
     const select = byId("function");
@@ -40,9 +52,15 @@
     select.value = settings.function || "";
   }
   function save() {
-    settings = { ...settings, function: byId("function").value, displayName: byId("displayName").value };
-    if (radio) settings.value = Number(byId("value").value);
-    else settings.showValue = byId("showValue").checked;
+    if (radio) {
+      settings = { ...settings, function: byId("function").value, splitMode: byId("splitMode").value };
+      if (settings.function === "tx.power.set") {
+        settings.displayName = byId("displayName").value;
+        settings.value = Number(byId("value").value);
+      }
+      updateRadioSettingsVisibility();
+    }
+    else settings = { ...settings, function: byId("function").value, displayName: byId("displayName").value, showValue: byId("showValue").checked };
     send("setSettings", settings);
   }
   window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, info, rawActionInfo) => {
@@ -65,6 +83,10 @@
           settings.value = settings.value ?? 25;
           send("setSettings", settings);
         }
+        if (radio && settings.splitMode === undefined) {
+          settings.splitMode = "toggle";
+          send("setSettings", settings);
+        }
         renderSettings();
         for (const id of settingIds) byId(id).disabled = false;
       }
@@ -74,7 +96,7 @@
         byId("websocketStatus").textContent = diagnostics.websocket || "unknown";
         byId("radioStatus").textContent = config.radioConnected === null ? "unknown" : config.radioConnected ? "connected" : "disconnected";
         for (const id of ["protocolVersion", "lastCommand", "lastResponse", "lastError"]) byId(id).textContent = diagnostics[id] || (id === "protocolVersion" ? "unknown" : "none");
-        if (!radio) {
+        if (encoder) {
           capabilities = config.encoderFunctions || [];
           byId("stale").textContent = config.stale ? "Cached list may be outdated; waiting for FTX1Control." : "";
           renderFunctions();
@@ -83,6 +105,10 @@
     };
   };
   for (const id of settingIds) byId(id).onchange = save;
-  if (!radio) byId("refreshFunctions").onclick = () => send("sendToPlugin", { event: "refresh-encoder-functions" });
+  if (radio) byId("function").onchange = () => {
+    updateRadioSettingsVisibility();
+    save();
+  };
+  if (encoder) byId("refreshFunctions").onclick = () => send("sendToPlugin", { event: "refresh-encoder-functions" });
   byId("saveServer").onclick = () => send("sendToPlugin", { event: "set-server-url", serverUrl: byId("serverUrl").value.trim() });
 })();

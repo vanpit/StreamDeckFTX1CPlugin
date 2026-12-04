@@ -236,6 +236,17 @@ export class FtxTransport {
       const error = new Error(`Request ${message.requestId}: invalid encoder override response`);
       this.recordError(error.message);
       pending.reject(error);
+    } else if ((pending.fields.command === "split.set" || pending.fields.command === "split.toggle") &&
+        (message.type !== "command.result" || !data || typeof data !== "object" || !("split" in data) || typeof data.split !== "boolean" ||
+          (pending.fields.command === "split.set" && data.split !== pending.fields.value))) {
+      const error = new Error(`Request ${message.requestId}: invalid or unconfirmed SPLIT result`);
+      this.recordError(error.message);
+      pending.reject(error);
+    } else if (pending.fields.command === "vfo.swap" &&
+        (message.type !== "command.result" || !data || typeof data !== "object" || !("mainSubSwapped" in data) || data.mainSubSwapped !== true)) {
+      const error = new Error(`Request ${message.requestId}: invalid or unconfirmed MAIN/SUB swap result`);
+      this.recordError(error.message);
+      pending.reject(error);
     } else {
       pending.resolve(message);
     }

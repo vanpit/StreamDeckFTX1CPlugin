@@ -40,7 +40,12 @@
       "PropertyInspectorPath": "ui/radio-command.html",
       "States": [
         {
-          "Image": "imgs/radio-command",
+          "Image": "imgs/split-off",
+          "TitleAlignment": "bottom",
+          "ShowTitle": true
+        },
+        {
+          "Image": "imgs/split-on",
           "TitleAlignment": "bottom",
           "ShowTitle": true
         }

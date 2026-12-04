@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 class Element {
   value = "";
   checked = false;
+  hidden = false;
   textContent = "";
   innerHTML = "";
   options: Option[] = [];
@@ -18,11 +19,19 @@ class Option {
 }
 
 function inspector(kind: "radio" | "encoder", settings: object) {
-  const ids = ["diagnostics", "function", "value", "displayName", "showValue", "stale", "serverUrl", "saveServer", "refreshFunctions",
+  const ids = ["diagnostics", "function", "value", "displayName", "showValue", "splitMode", "powerSetting", "splitModeSetting",
+    "displayNameSetting", "stale", "serverUrl", "saveServer", "refreshFunctions",
     "websocketStatus", "radioStatus", "protocolVersion", "lastCommand", "lastResponse", "lastError"];
   const elements = Object.fromEntries(ids.map((id) => [id, new Element()]));
-  const html = readFileSync(join(process.cwd(), "pl.sq8msx.ftx1control.sdPlugin", "ui", "radio-command.html"), "utf8");
+  const htmlFile = kind === "radio" ? "radio-command.html" : "encoder-override.html";
+  const html = readFileSync(join(process.cwd(), "pl.sq8msx.ftx1control.sdPlugin", "ui", htmlFile), "utf8");
   for (const match of html.matchAll(/<option value="(\d+)">(\d+) W<\/option>/g)) elements.value.add(new Option(`${match[2]} W`, match[1]));
+  if (kind === "radio") {
+    for (const match of html.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)) {
+      if (["tx.power.set", "vfo.swap", "split"].includes(match[1])) elements.function.add(new Option(match[2], match[1]));
+      if (["toggle", "on", "off"].includes(match[1])) elements.splitMode.add(new Option(match[2], match[1]));
+    }
+  }
   const document = { body: { dataset: { action: kind } }, getElementById: (id: string) => elements[id], activeElement: null };
   const sent: Record<string, unknown>[] = [];
   class Socket {
@@ -70,6 +79,8 @@ test("new radio action persists the displayed default", () => {
   const ui = inspector("radio", {});
   ui.receive({ event: "didReceiveSettings", payload: { settings: {} } });
   expect(ui.sent).toContainEqual(expect.objectContaining({ event: "setSettings", payload: { function: "tx.power.set", value: 25 } }));
+  expect(ui.elements.splitModeSetting.hidden).toBe(true);
+  expect(ui.elements.powerSetting.hidden).toBe(false);
 });
 
 test("encoder selection and name survive settings and asynchronous discovery in both orders", () => {
@@ -83,6 +94,29 @@ test("encoder selection and name survive settings and asynchronous discovery in 
   ui.elements.function.value = "tx.power";
   ui.elements.function.onchange!();
   expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", context: "ui-id", payload: { function: "tx.power", displayName: "Receiver" } });
+});
+
+test("Radio Command exposes and persists Swap MAIN/SUB and SPLIT modes", () => {
+  const ui = inspector("radio", { function: "split", splitMode: "toggle" });
+  ui.receive({ event: "didReceiveSettings", payload: { settings: { function: "split", splitMode: "toggle" } } });
+  expect(ui.elements.function.options.map(option => option.value)).toEqual(["tx.power.set", "vfo.swap", "split"]);
+  expect(ui.elements.powerSetting.hidden).toBe(true);
+  expect(ui.elements.splitModeSetting.hidden).toBe(false);
+
+  ui.elements.splitMode.value = "on";
+  ui.elements.splitMode.onchange!();
+  expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", payload: { function: "split", splitMode: "on" } });
+
+  ui.elements.function.value = "vfo.swap";
+  ui.elements.function.onchange!();
+  expect(ui.elements.splitModeSetting.hidden).toBe(true);
+  expect(ui.elements.powerSetting.hidden).toBe(true);
+  expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", payload: { function: "vfo.swap", splitMode: "on" } });
+});
+
+test("Property Inspector CSS keeps hidden command settings hidden", () => {
+  const css = readFileSync(join(process.cwd(), "pl.sq8msx.ftx1control.sdPlugin", "ui", "inspector.css"), "utf8");
+  expect(css).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
 });
 
 test.each(["radio", "encoder"] as const)("inspector sends requests using its registered session, not the action context (%s)", (kind) => {

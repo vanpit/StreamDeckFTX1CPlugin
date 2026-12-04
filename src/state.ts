@@ -26,6 +26,7 @@ export class SharedRadioState {
       radioConnected: d.radioConnected,
       txPowerWatts: typeof d.txPowerWatts === "number" ? d.txPowerWatts : null,
       maxTxPowerWatts: typeof d.maxTxPowerWatts === "number" ? d.maxTxPowerWatts : null,
+      ...(typeof d.split === "boolean" ? { split: d.split } : {}),
       encoder: d.encoder
     };
     this.synchronized = true;
@@ -38,6 +39,7 @@ export class SharedRadioState {
     if (typeof d.radioConnected === "boolean") this.snapshot.radioConnected = d.radioConnected;
     if ("txPowerWatts" in d) this.snapshot.txPowerWatts = typeof d.txPowerWatts === "number" ? d.txPowerWatts : null;
     if ("maxTxPowerWatts" in d) this.snapshot.maxTxPowerWatts = typeof d.maxTxPowerWatts === "number" ? d.maxTxPowerWatts : null;
+    if (typeof d.split === "boolean") this.snapshot.split = d.split;
     if (d.encoder && typeof d.encoder === "object") this.snapshot.encoder = { ...this.snapshot.encoder, ...d.encoder };
     this.emit();
   }
