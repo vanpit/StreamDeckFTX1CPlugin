@@ -19,6 +19,8 @@ type EncoderInstance = {
   timer?: ReturnType<typeof setTimeout>;
 };
 
+const offValueFunctions = new Set(["nb.level", "dnr.level", "proc.level"]);
+
 @action({ UUID: "pl.sq8msx.ftx1control.encoder-override" })
 export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
   private instances = new Map<string, EncoderInstance>();
@@ -106,8 +108,10 @@ export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
     const radioConnected = !!snapshot?.radioConnected;
     const rawValue = connected && radioConnected ? stateValue(snapshot, functionInfo?.parameter) : undefined;
     const percent = encoderShowsUnknown(settings.function, functionInfo);
-    const value = (percent && !radioState.hasFreshEncoderFunctions() ? undefined : encoderValue(functionInfo, rawValue))
+    const formattedValue = (percent && !radioState.hasFreshEncoderFunctions() ? undefined : encoderValue(functionInfo, rawValue))
       ?? "-";
+    const value = settings.function && offValueFunctions.has(settings.function) &&
+      (formattedValue === "0" || formattedValue === "0%") ? "OFF" : formattedValue;
     const pinNotSelected = stateValue(snapshot, "pinnedFrequencySelected") === false;
     const pinListEmpty = stateValue(snapshot, "pinnedFrequencyCount") === 0;
     const showValue = settings.showValue !== false &&

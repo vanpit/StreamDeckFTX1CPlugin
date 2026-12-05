@@ -24,6 +24,7 @@ const capabilities = [
   { id: "sub.squelch", name: "SUB SQL", parameter: "subSquelchLevel", unit: null, available: true, presentation: percent },
   { id: "nb.level", name: "Noise blanker", shortName: "NB", parameter: "noiseBlankerLevel", enabledParameter: "noiseBlankerEnabled", unit: null, available: true },
   { id: "dnr.level", name: "Digital noise reduction", parameter: "digitalNoiseReductionLevel", enabledParameter: "digitalNoiseReductionEnabled", unit: null, available: true },
+  { id: "proc.level", name: "Speech processor", shortName: "PROC", parameter: "processorLevel", enabledParameter: "processorEnabled", unit: null, available: true, presentation: { ...percent, rawMaximum: 100 } },
   { id: "dLevel", name: "D-Level", parameter: "dLevel", unit: "dB", available: true },
   { id: "future", name: "Future", shortName: "NEW", parameter: "nested.value", unit: null, available: true },
   { id: "pinnedFrequency.select", name: "Pinned Frequency Selection", shortName: "PINS", parameter: "pinnedFrequencyValue", unit: null, available: true }
@@ -32,7 +33,7 @@ const snapshot = {
   radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 50, mainVolumeLevel: 120, subVolumeLevel: 90,
   mainRfGainLevel: 128, subRfGainLevel: 129, mainSquelchLevel: 130, subSquelchLevel: 131,
   noiseBlankerLevel: 0, noiseBlankerEnabled: false, digitalNoiseReductionLevel: 7,
-  digitalNoiseReductionEnabled: true, dLevel: -2.5, nested: { value: false },
+  digitalNoiseReductionEnabled: true, processorLevel: 0, processorEnabled: false, dLevel: -2.5, nested: { value: false },
   pinnedFrequencyValue: "SP8KAF", pinnedFrequencySelected: true, pinnedFrequencyCount: 1,
   encoder: { overrideActive: false, overrideFunction: null }
 };
@@ -63,7 +64,7 @@ test.each([
   ["tx.power", "RF POWER", "25 W"], ["main.volume", "AF MAIN", "120"], ["sub.volume", "AF SUB", "90"],
   ["main.rfGain", "RF MAIN", "50%"], ["sub.rfGain", "RF SUB", "51%"],
   ["main.squelch", "SQL MAIN", "51%"], ["sub.squelch", "SQL SUB", "51%"],
-  ["nb.level", "NB", "0"], ["dnr.level", "DNR", "7"], ["dLevel", "D-LEVEL", "-2.5 dB"],
+  ["nb.level", "NB", "OFF"], ["dnr.level", "DNR", "7"], ["proc.level", "PROC", "OFF"], ["dLevel", "D-LEVEL", "-2.5 dB"],
   ["future", "NEW", "false"], ["pinnedFrequency.select", "PINS", "SP8KAF"]
 ])("renders discovered value for %s without requiring an active override", async (id, name, value) => {
   const key = makeKey({ function: id });
@@ -77,6 +78,27 @@ test.each([
     const valueSize = image(key).match(/font-size="([\d.]+)"[^>]*fill="#(?:8bbcff|7a8796)"/);
     expect(Number(valueSize?.[1])).toBe(30);
   }
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test.each([
+  ["nb.level", "noiseBlankerLevel"],
+  ["dnr.level", "digitalNoiseReductionLevel"],
+  ["proc.level", "processorLevel"]
+])("%s displays OFF only for a formatted zero", async (id, parameter) => {
+  const key = makeKey({ function: id });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  for (const [raw, expected] of [[0, "OFF"], [1, id === "proc.level" ? "1%" : "1"], [null, "-"]] as const) {
+    radioState.applyChanged({ [parameter]: raw });
+    await settle();
+    expect(image(key)).toContain(`>${expected}</text>`);
+  }
+  key.settings.showValue = false;
+  radioState.applyChanged({ [parameter]: 0 });
+  action.onDidReceiveSettings({ action: key, payload: { settings: key.settings } } as unknown as DidReceiveSettingsEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).not.toContain(">OFF</text>");
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });
 
@@ -206,7 +228,7 @@ test("server changes, active assignment and DSP off state update independently a
   await settle();
   expect(key.setImage).toHaveBeenCalledTimes(2);
   expect(image(key)).toContain(">Mine</text>");
-  expect(image(key)).toContain(">0</text>");
+  expect(image(key)).toContain(">OFF</text>");
   expect(image(key)).toContain('fill="#7a8796"');
   expect(image(key)).toContain('stroke="#4a91ff"');
   radioState.applyChanged({ encoder: { overrideActive: false, overrideFunction: null } });
@@ -224,7 +246,7 @@ test("server changes, active assignment and DSP off state update independently a
   key.settings.showValue = false;
   action.onDidReceiveSettings({ action: key, payload: { settings: key.settings } } as unknown as DidReceiveSettingsEvent<EncoderSettings>);
   await settle();
-  expect(image(key)).not.toContain(">0</text>");
+  expect(image(key)).not.toContain(">OFF</text>");
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });
 
