@@ -123,10 +123,10 @@ describe("action settings and commands", () => {
     action.onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
     await new Promise((resolve) => setImmediate(resolve));
     const svg = keyImage(key);
-    expect(svg).toContain('stop-color="#98450f"');
-    expect(svg).toContain('stop-color="#5d2a10"');
+    expect(svg).toContain('stop-color="#c45400"');
+    expect(svg).toContain('stop-color="#963500"');
     expect([...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1])).toEqual(["ANT", "TUNE"]);
-    expect(svg.match(/<text[^>]*fill="#ffe8ce"/g)).toHaveLength(2);
+    expect(svg.match(/<text[^>]*fill="#FFFFFF"/g)).toHaveLength(2);
 
     await action.onKeyDown({ action: key, payload: { settings } } as unknown as KeyDownEvent<RadioCommandSettings>);
     expect(request).toHaveBeenCalledTimes(1);

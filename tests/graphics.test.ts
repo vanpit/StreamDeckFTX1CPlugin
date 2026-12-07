@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { encoderSvg, filterToggleSvg, powerSvg, splitSvg, swapMainSubSvg } from "../src/graphics";
+import { antennaTuneSvg, encoderSvg, filterToggleSvg, powerSvg, splitSvg, swapMainSubSvg } from "../src/graphics";
 
 const connected = { active: false, unavailable: false, connected: true, radioConnected: true, error: false };
 
@@ -90,6 +90,16 @@ test("button text maintains contrast against its backgrounds", () => {
   }
   for (const color of ["#855208", "#4b300b"]) {
     expect((luminance("#C7F0DA") + 0.05) / (luminance(color) + 0.05)).toBeGreaterThanOrEqual(4.5);
+  }
+  const antenna = antennaTuneSvg(connected);
+  const backgrounds = [...antenna.matchAll(/stop-color="(#[0-9a-f]{6})"/gi)].map((match) => match[1]);
+  const labels = [...antenna.matchAll(/<text[^>]*fill="(#[0-9a-f]{6})"/gi)].map((match) => match[1]);
+  expect(backgrounds).toHaveLength(2);
+  expect(labels).toHaveLength(2);
+  for (const color of backgrounds) {
+    for (const label of labels) {
+      expect((luminance(label) + 0.05) / (luminance(color) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
   }
 });
 

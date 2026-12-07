@@ -25,7 +25,7 @@ type ButtonStyle = {
 
 const palette = {
   radio: { background: ["#216c9c", "#163b59"], label: "#9CDDFF" },
-  antennaTune: { background: ["#98450f", "#5d2a10"], label: "#ffe8ce" },
+  antennaTune: { background: ["#c45400", "#963500"], label: "#FFFFFF" },
   encoder: { background: ["#293F70", "#101B36"], label: "#AABFF5", border: "#5A77B5" },
   toggleActive: { background: ["#405B99", "#20345D"], label: "#C0D3FF", border: "#91B2FF" },
   encoderActive: { background: ["#855208", "#4b300b"], label: "#C7F0DA" },
