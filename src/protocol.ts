@@ -7,6 +7,10 @@ export type RadioState = Record<string, unknown> & {
   maxTxPowerWatts: number | null;
   split?: boolean;
   transmitSide?: "MAIN" | "SUB" | null;
+  dnfEnabled?: boolean | null;
+  microphoneEqualizerEnabled?: boolean | null;
+  amcLevel?: number | null;
+  agcMode?: "OFF" | "FAST" | "MID" | "SLOW" | "AUTO" | null;
   encoder?: {
     overrideActive: boolean;
     overrideFunction: string | null;
@@ -43,6 +47,7 @@ const encoderNames: Record<string, string> = {
   "sub.squelch": "SQL SUB",
   "nb.level": "NR",
   "dnr.level": "DNR",
+  "agc.mode": "AGC",
   dLevel: "D-LEVEL",
   "pinnedFrequency.select": "PINS"
 };
@@ -65,6 +70,8 @@ const percentFunctions = new Set(["main.rfGain", "sub.rfGain", "main.squelch", "
 
 export function encoderValue(info: EncoderFunction | undefined, raw: unknown): string | undefined {
   if (!info) return undefined;
+  if (info.id === "amc.level" && (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1 || raw > 100)) return undefined;
+  if (info.id === "agc.mode" && (typeof raw !== "string" || !["OFF", "FAST", "MID", "SLOW", "AUTO"].includes(raw))) return undefined;
   if (typeof raw === "string") return info.presentation == null ? raw.trim() || undefined : undefined;
   if (typeof raw !== "boolean" && (typeof raw !== "number" || !Number.isFinite(raw))) return undefined;
   const presentation = info.presentation;

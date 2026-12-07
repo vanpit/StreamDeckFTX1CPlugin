@@ -28,7 +28,7 @@ function inspector(kind: "radio" | "encoder", settings: object) {
   for (const match of html.matchAll(/<option value="(\d+)">(\d+) W<\/option>/g)) elements.value.add(new Option(`${match[2]} W`, match[1]));
   if (kind === "radio") {
     for (const match of html.matchAll(/<option value="([^"]*)">([^<]+)<\/option>/g)) {
-      if (["", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle"].includes(match[1])) elements.function.add(new Option(match[2], match[1]));
+      if (["", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle", "filter.dnf.toggle"].includes(match[1])) elements.function.add(new Option(match[2], match[1]));
       if (["toggle", "on", "off"].includes(match[1])) elements.splitMode.add(new Option(match[2], match[1]));
     }
   }
@@ -127,9 +127,10 @@ test("Radio Command exposes and persists Swap MAIN/SUB and SPLIT modes", () => {
   const ui = inspector("radio", { function: "split", splitMode: "toggle" });
   ui.receive({ event: "didReceiveSettings", payload: { settings: { function: "split", splitMode: "toggle" } } });
   expect(ui.elements.function.options.map(option => option.value)).toEqual([
-    "", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle"
+    "", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle", "filter.dnf.toggle"
   ]);
   expect(ui.elements.function.options.find(option => option.value === "filter.contour.toggle")?.text).toBe("CNTR Toggle");
+  expect(ui.elements.function.options.find(option => option.value === "filter.dnf.toggle")?.text).toBe("Auto DNF");
   expect(ui.elements.powerSetting.hidden).toBe(true);
   expect(ui.elements.splitModeSetting.hidden).toBe(false);
 
@@ -142,6 +143,21 @@ test("Radio Command exposes and persists Swap MAIN/SUB and SPLIT modes", () => {
   expect(ui.elements.splitModeSetting.hidden).toBe(true);
   expect(ui.elements.powerSetting.hidden).toBe(true);
   expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", payload: { function: "vfo.swap", splitMode: "on" } });
+
+  ui.elements.function.value = "filter.dnf.toggle";
+  ui.elements.function.onchange!();
+  expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", payload: { function: "filter.dnf.toggle" } });
+});
+
+test("encoder inspector discovers and persists AGC mode", () => {
+  const ui = inspector("encoder", {});
+  ui.receive({ event: "sendToPropertyInspector", payload: { event: "config", encoderFunctions: [
+    { id: "agc.mode", name: "AGC mode", displayLabel: "AGC", parameter: "agcMode", available: true }
+  ], diagnostics: {}, radioConnected: true } });
+  expect(ui.elements.function.options.map(option => [option.text, option.value])).toContainEqual(["AGC", "agc.mode"]);
+  ui.elements.function.value = "agc.mode";
+  ui.elements.function.onchange!();
+  expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", payload: { function: "agc.mode" } });
 });
 
 test("Property Inspector CSS keeps hidden command settings hidden", () => {

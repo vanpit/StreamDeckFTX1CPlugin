@@ -82,7 +82,7 @@ describe("action settings and commands", () => {
     expect(key.showOk).not.toHaveBeenCalled();
   });
 
-  test.each(["tx.power", "main.volume", "sub.volume", "main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "dLevel", "pinnedFrequency.select"])("sends selected encoder function %s", async (id) => {
+  test.each(["tx.power", "main.volume", "sub.volume", "main.rfGain", "sub.rfGain", "main.squelch", "sub.squelch", "nb.level", "dnr.level", "agc.mode", "dLevel", "pinnedFrequency.select"])("sends selected encoder function %s", async (id) => {
     const key = makeKey({});
     await new EncoderOverrideAction().onKeyDown({ action: key, payload: { settings: { function: id } } } as unknown as KeyDownEvent<EncoderSettings>);
     expect(request).toHaveBeenCalledWith("command", { command: "encoder.override.set", value: id }, 12000);
@@ -131,6 +131,8 @@ describe("action settings and commands", () => {
   test.each([
     ["filter.notch.toggle", { command: "filter.notch.toggle" }],
     ["filter.contour.toggle", { command: "filter.contour.toggle" }],
+    ["filter.dnf.toggle", { command: "filter.dnf.toggle" }],
+    ["mic.eq.toggle", { command: "mic.eq.toggle" }],
     ["trx.side.toggle", { command: "trx.side.toggle" }]
   ])("Radio Command sends the %s request to the server", async (functionId, fields) => {
     const key = makeKey({});
@@ -139,6 +141,20 @@ describe("action settings and commands", () => {
     } as unknown as KeyDownEvent<RadioCommandSettings>);
     expect(request).toHaveBeenCalledWith("command", fields, 12000);
     expect(key.showAlert).not.toHaveBeenCalled();
+  });
+
+  test.each([[true, "ON"], [false, "OFF"], [null, "-"]] as const)("renders MIC EQ state %s", async (enabled, text) => {
+    const key = makeKey({ function: "mic.eq.toggle" });
+    jest.mocked(radioState.getSnapshot).mockReturnValue({
+      radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, microphoneEqualizerEnabled: enabled
+    });
+    const action = new RadioCommandAction();
+    action.onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
+    await new Promise((resolve) => setImmediate(resolve));
+    const svg = keyImage(key);
+    expect(svg).toContain(">MIC EQ</text>");
+    expect(svg).toContain(`>${text}</text>`);
+    action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<RadioCommandSettings>);
   });
 
   test.each(["MAIN", "SUB", null] as const)("renders TRX side %s from radio state", async (side) => {
@@ -212,7 +228,8 @@ describe("action settings and commands", () => {
 
   test.each([
     ["filter.notch.toggle", "notchEnabled", "NOTCH"],
-    ["filter.contour.toggle", "contourEnabled", "CNTR"]
+    ["filter.contour.toggle", "contourEnabled", "CNTR"],
+    ["filter.dnf.toggle", "dnfEnabled", "DNF"]
   ])("renders %s from confirmed radio state", async (functionId, enabledField, label) => {
     const key = makeKey({ function: functionId });
     const action = new RadioCommandAction();
@@ -241,6 +258,15 @@ describe("action settings and commands", () => {
     lines = [...svg.matchAll(/<text x="72" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)];
     expect(lines.map((match) => match[2])).toEqual([label, "Toggle", "ON"]);
     expect(svg).toContain('stop-color="#405B99"');
+    jest.mocked(radioState.getSnapshot).mockReturnValue({
+      radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100,
+      [enabledField]: null
+    });
+    notify(null);
+    await new Promise((resolve) => setImmediate(resolve));
+    svg = keyImage(key);
+    expect(svg).toContain(">-</text>");
+    expect(svg).toContain('stop-color="#30353c"');
     action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<RadioCommandSettings>);
   });
 

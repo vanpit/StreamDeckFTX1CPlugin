@@ -60,6 +60,8 @@ For Radio Command, select the command. A new action has no command selected; cho
  - **Swap MAIN/SUB**: send one swap request on each press.
  - **Toggle TRX Side**: switch the transmit side between MAIN and SUB; the key shows the radio-confirmed side, or `-` when unknown. The radio must not be transmitting.
  - **SPLIT**: select **Toggle**, **ON**, or **OFF**. The key icon reflects the last radio-confirmed SPLIT state.
+ - **Auto DNF**: toggle digital notch filtering; the key shows the radio-confirmed ON/OFF state or `-` when unknown.
+ - **MIC EQ**: toggle the global parametric microphone equalizer; the key shows its confirmed ON/OFF state or `-` when unknown.
 
 For Encoder Override:
 
@@ -68,6 +70,8 @@ For Encoder Override:
 3. Enable or disable current-value display. The discovered parameter metadata links each function to its value and optional unit in the radio state. Numeric and text values are displayed as provided by FTX1Control. NB, DNR and PROC display OFF when their formatted value is 0 or 0%. All encoder values use the same font size, reduced when needed to fit. Pinned Frequency Selection shows the selected pin's callsign or, when absent, its MHz display value; when no pin is selected or the list is empty, only PINS is shown.
 
 The encoder list is discovered from FTX1Control; use **Refresh available functions** to refresh availability. A cached list can be shown while disconnected.
+When available, **AGC** (`agc.mode`) displays the radio-confirmed AGC mode (OFF, FAST, MID, SLOW or AUTO), including while the override is inactive. The current-value display setting applies as for other encoder functions.
+**AMC LEVEL** (`amc.level`) shows the confirmed global AMC output level (1–100), including while the override is inactive. Zero is not an OFF state.
 
 Values come from FTX1Control, not from plugin-predicted encoder changes. RF gain and squelch are displayed as rounded percentages using the discovered presentation range and direction. When a displayed value is unavailable or invalid, the key shows “-” in its value position; connection and availability details remain visible in the Property Inspector rather than as small text on the key. Hiding current-value display still hides the value placeholder. The application represents NB/DNR OFF as level 0 and does not retain a previous level. RF gain and squelch readings start unknown and are updated by CAT readings or reports; an encoder change may be published before the CAT write completes and invalidated if it fails.
 

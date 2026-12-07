@@ -25,8 +25,10 @@ const capabilities = [
   { id: "nb.level", name: "Noise blanker", shortName: "NB", parameter: "noiseBlankerLevel", enabledParameter: "noiseBlankerEnabled", unit: null, available: true },
   { id: "dnr.level", name: "Digital noise reduction", parameter: "digitalNoiseReductionLevel", enabledParameter: "digitalNoiseReductionEnabled", unit: null, available: true },
   { id: "proc.level", name: "Speech processor", shortName: "PROC", parameter: "processorLevel", enabledParameter: "processorEnabled", unit: null, available: true, presentation: { ...percent, rawMaximum: 100 } },
+  { id: "amc.level", name: "AMC LEVEL", shortName: "AMC LEVEL", parameter: "amcLevel", unit: null, available: true },
   { id: "filter.notch", name: "Manual NOTCH position", shortName: "NOTCH", parameter: "notchPositionHz", enabledParameter: "notchEnabled", unit: "Hz", available: true },
   { id: "filter.contour", name: "CONTOUR position", shortName: "CNTR", parameter: "contourPositionHz", enabledParameter: "contourEnabled", secondaryParameter: "contourLevelDb", unit: "Hz", available: true },
+  { id: "agc.mode", name: "AGC mode", parameter: "agcMode", unit: null, available: true },
   { id: "dLevel", name: "D-Level", parameter: "dLevel", unit: "dB", available: true },
   { id: "future", name: "Future", shortName: "NEW", parameter: "nested.value", unit: null, available: true },
   { id: "pinnedFrequency.select", name: "Pinned Frequency Selection", shortName: "PINS", parameter: "pinnedFrequencyValue", unit: null, available: true }
@@ -35,7 +37,7 @@ const snapshot = {
   radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 50, mainVolumeLevel: 120, subVolumeLevel: 90,
   mainRfGainLevel: 128, subRfGainLevel: 129, mainSquelchLevel: 130, subSquelchLevel: 131,
   noiseBlankerLevel: 0, noiseBlankerEnabled: false, digitalNoiseReductionLevel: 7,
-  digitalNoiseReductionEnabled: true, processorLevel: 0, processorEnabled: false, dLevel: -2.5, nested: { value: false },
+  digitalNoiseReductionEnabled: true, processorLevel: 0, processorEnabled: false, amcLevel: 50, dLevel: -2.5, nested: { value: false },
   notchPositionHz: 0, notchEnabled: false, contourPositionHz: 0, contourEnabled: false, contourLevelDb: -15,
   pinnedFrequencyValue: "SP8KAF", pinnedFrequencySelected: true, pinnedFrequencyCount: 1,
   encoder: { overrideActive: false, overrideFunction: null }
@@ -68,6 +70,7 @@ test.each([
   ["main.rfGain", "RF MAIN", "50%"], ["sub.rfGain", "RF SUB", "51%"],
   ["main.squelch", "SQL MAIN", "51%"], ["sub.squelch", "SQL SUB", "51%"],
   ["nb.level", "NB", "OFF"], ["dnr.level", "DNR", "7"], ["proc.level", "PROC", "OFF"], ["dLevel", "D-LEVEL", "-2.5 dB"],
+  ["amc.level", "AMC LEVEL", "50"],
   ["future", "NEW", "false"], ["pinnedFrequency.select", "PINS", "SP8KAF"]
 ])("renders discovered value for %s without requiring an active override", async (id, name, value) => {
   const key = makeKey({ function: id });
@@ -82,6 +85,54 @@ test.each([
     const valueSize = image(key).match(/<text x="72" y="108"[^>]*font-size="([\d.]+)"/);
     expect(Number(valueSize?.[1])).toBe(30);
   }
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test("AMC displays AI changes while inactive and rejects zero and unknown values", async () => {
+  const key = makeKey({ function: "amc.level" });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  for (const [level, value] of [[1, "1"], [100, "100"], [0, "-"], [null, "-"]] as const) {
+    radioState.applyChanged({ amcLevel: level });
+    await settle();
+    expect(image(key)).toContain(`>${value}</text>`);
+    expect(image(key)).not.toContain(">OFF</text>");
+    if (level !== null && level !== 0) expect(image(key)).toContain('stop-color="#293F70"');
+  }
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test("AGC displays confirmed modes before, during and after override, with unknown and disconnect handling", async () => {
+  const key = makeKey({ function: "agc.mode" });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).toContain(">AGC</text>");
+  expect(image(key)).toContain(">-</text>");
+  for (const mode of ["OFF", "FAST", "MID", "SLOW", "AUTO"]) {
+    radioState.applyChanged({ agcMode: mode });
+    await settle();
+    expect(image(key)).toContain(`>${mode}</text>`);
+    expect(image(key)).toContain('stop-color="#293F70"');
+    expect(image(key)).toContain('fill="#FFFFFF"');
+  }
+  radioState.applyChanged({ encoder: { overrideActive: true, overrideFunction: "agc.mode" } });
+  await settle();
+  expect(image(key)).toContain(">AUTO</text>");
+  expect(image(key)).toContain('stop-color="#855208"');
+  radioState.applyChanged({ encoder: { overrideActive: false, overrideFunction: null } });
+  await settle();
+  expect(image(key)).toContain(">AUTO</text>");
+  expect(image(key)).toContain('stop-color="#293F70"');
+  for (const mode of [null, "INVALID"]) {
+    radioState.applyChanged({ agcMode: mode });
+    await settle();
+    expect(image(key)).toContain(">-</text>");
+  }
+  radioState.applyChanged({ agcMode: "FAST", radioConnected: false });
+  await settle();
+  expect(image(key)).toContain(">-</text>");
+  expect(image(key)).not.toContain(">FAST</text>");
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });
 
@@ -135,6 +186,7 @@ test.each([
       expect(valueLines.map((match) => match[2])).toEqual([
         `${frequency} Hz`, `${level > 0 ? "+" : ""}${level} dB`
       ]);
+
       expect(valueLines.every((match) => Number(match[1]) > 24)).toBe(true);
       if (level > 0) expect(Number(valueLines[1][1])).toBe(30);
     }

@@ -63,7 +63,7 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
               : null;
         if (!fields) throw new Error(`Invalid SPLIT mode: ${String(mode)}`);
         await transport.request("command", fields, 12000);
-      } else if (settings.function === "filter.notch.toggle" || settings.function === "filter.contour.toggle") {
+      } else if (settings.function === "filter.notch.toggle" || settings.function === "filter.contour.toggle" || settings.function === "filter.dnf.toggle" || settings.function === "mic.eq.toggle") {
         await transport.request("command", { command: settings.function }, 12000);
       } else {
         throw new Error(`Unsupported radio command: ${String(settings.function)}`);
@@ -122,11 +122,13 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
       await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
       return;
     }
-    if (settings.function === "filter.notch.toggle" || settings.function === "filter.contour.toggle") {
+    if (settings.function === "filter.notch.toggle" || settings.function === "filter.contour.toggle" || settings.function === "filter.dnf.toggle" || settings.function === "mic.eq.toggle") {
       const notch = settings.function === "filter.notch.toggle";
-      const enabledValue = stateValue(snapshot, notch ? "notchEnabled" : "contourEnabled");
+      const dnf = settings.function === "filter.dnf.toggle";
+      const micEq = settings.function === "mic.eq.toggle";
+      const enabledValue = stateValue(snapshot, notch ? "notchEnabled" : dnf ? "dnfEnabled" : micEq ? "microphoneEqualizerEnabled" : "contourEnabled");
       const enabled = typeof enabledValue === "boolean" ? enabledValue : null;
-      const svg = filterToggleSvg(notch ? "NOTCH" : "CNTR", enabled, {
+      const svg = filterToggleSvg(notch ? "NOTCH" : dnf ? "DNF" : micEq ? "MIC EQ" : "CNTR", enabled, {
         connected: appConnected,
         radioConnected: !!snapshot?.radioConnected
       });
