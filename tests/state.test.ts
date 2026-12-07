@@ -113,7 +113,7 @@ describe("SharedRadioState", () => {
   });
 
   test.each([
-    ["tx.power", "RF POWER"], ["main.volume", "AF MAIN"], ["sub.volume", "AF SUB"],
+    ["tx.power", "RF POWER"], ["main.volume", "VOL MAIN"], ["sub.volume", "VOL SUB"],
     ["main.rfGain", "RF MAIN"], ["sub.rfGain", "RF SUB"], ["main.squelch", "SQL MAIN"],
     ["sub.squelch", "SQL SUB"], ["nb.level", "NR"], ["dnr.level", "DNR"], ["dLevel", "D-LEVEL"]
   ])("uses the stable ID for the display label of %s without short-name metadata", (id, label) => {
@@ -131,8 +131,12 @@ describe("SharedRadioState", () => {
     })).toBe("CNTR");
   });
 
-  test("prefers server short names for known functions too", () => {
-    expect(encoderDisplayName({ id: "main.volume", name: "MAIN volume", shortName: "AF", available: true })).toBe("AF");
+  test("uses plugin volume names even when the server provides short names", () => {
+    expect(encoderDisplayName({ id: "main.volume", name: "MAIN volume", shortName: "AF MAIN", available: true })).toBe("VOL MAIN");
+    expect(encoderDisplayName({ id: "sub.volume", name: "SUB volume", shortName: "AF SUB", available: true })).toBe("VOL SUB");
+  });
+
+  test("prefers server short names for other known functions", () => {
     expect(encoderDisplayName({ id: "pinnedFrequency.select", name: "Pinned Frequency Selection", shortName: "PINS", available: true })).toBe("PINS");
   });
 });

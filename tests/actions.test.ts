@@ -56,6 +56,24 @@ describe("action settings and commands", () => {
     expect(key.showAlert).toHaveBeenCalled();
   });
 
+  test.each([{}, { function: "", value: 25 }])("unconfigured radio action does not send a command: %j", async (settings) => {
+    const key = makeKey(settings);
+    const action = new RadioCommandAction();
+    action.onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
+    await new Promise((resolve) => setImmediate(resolve));
+    const svg = Buffer.from(key.setImage.mock.calls[0][0].split(",")[1], "base64").toString();
+    expect([...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1])).toEqual(["Command", "-"]);
+    await action.onKeyDown({ action: key, payload: { settings } } as unknown as KeyDownEvent<RadioCommandSettings>);
+    expect(request).not.toHaveBeenCalled();
+    expect(key.showAlert).toHaveBeenCalled();
+  });
+
+  test("legacy power setting without a function still sends its value", async () => {
+    const key = makeKey({ value: 40 });
+    await new RadioCommandAction().onKeyDown({ action: key, payload: { settings: { value: 40 } } } as unknown as KeyDownEvent<RadioCommandSettings>);
+    expect(request).toHaveBeenCalledWith("command", { command: "tx.power.set", value: 40 }, 12000);
+  });
+
   test("server failure causes alert, not success", async () => {
     request.mockRejectedValue(new Error("radio_disconnected: Radio disconnected"));
     const key = makeKey({});
@@ -184,7 +202,7 @@ describe("action settings and commands", () => {
     await new Promise((resolve) => setImmediate(resolve));
     svg = keyImage(key);
     expect(svg).toContain(">ON</text>");
-    expect(svg).toContain('stop-color="#19683f"');
+    expect(svg).toContain('stop-color="#405B99"');
     jest.mocked(radioState.getSnapshot).mockReturnValue({ radioConnected: false, txPowerWatts: null, maxTxPowerWatts: null, split: true });
     notify(null);
     await new Promise((resolve) => setImmediate(resolve));
@@ -222,7 +240,7 @@ describe("action settings and commands", () => {
     svg = Buffer.from(key.setImage.mock.calls.at(-1)![0].split(",")[1], "base64").toString();
     lines = [...svg.matchAll(/<text x="72" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)];
     expect(lines.map((match) => match[2])).toEqual([label, "Toggle", "ON"]);
-    expect(svg).toContain('stop-color="#19683f"');
+    expect(svg).toContain('stop-color="#405B99"');
     action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<RadioCommandSettings>);
   });
 

@@ -35,8 +35,8 @@ export type EncoderFunction = {
 
 const encoderNames: Record<string, string> = {
   "tx.power": "RF POWER",
-  "main.volume": "AF MAIN",
-  "sub.volume": "AF SUB",
+  "main.volume": "VOL MAIN",
+  "sub.volume": "VOL SUB",
   "main.rfGain": "RF MAIN",
   "sub.rfGain": "RF SUB",
   "main.squelch": "SQL MAIN",
@@ -48,6 +48,7 @@ const encoderNames: Record<string, string> = {
 };
 
 export function encoderDisplayName(info: EncoderFunction): string {
+  if (info.id === "main.volume" || info.id === "sub.volume") return encoderNames[info.id];
   return info.shortName
     || (Object.prototype.hasOwnProperty.call(encoderNames, info.id) ? encoderNames[info.id] : undefined)
     || info.name || info.id;

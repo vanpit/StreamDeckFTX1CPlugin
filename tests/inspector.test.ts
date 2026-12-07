@@ -27,8 +27,8 @@ function inspector(kind: "radio" | "encoder", settings: object) {
   const html = readFileSync(join(process.cwd(), "pl.sq8msx.ftx1control.sdPlugin", "ui", htmlFile), "utf8");
   for (const match of html.matchAll(/<option value="(\d+)">(\d+) W<\/option>/g)) elements.value.add(new Option(`${match[2]} W`, match[1]));
   if (kind === "radio") {
-    for (const match of html.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)) {
-      if (["tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle"].includes(match[1])) elements.function.add(new Option(match[2], match[1]));
+    for (const match of html.matchAll(/<option value="([^"]*)">([^<]+)<\/option>/g)) {
+      if (["", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle"].includes(match[1])) elements.function.add(new Option(match[2], match[1]));
       if (["toggle", "on", "off"].includes(match[1])) elements.splitMode.add(new Option(match[2], match[1]));
     }
   }
@@ -75,12 +75,27 @@ test("an existing 40 W setting remains selectable", () => {
   expect(ui.elements.value.options.some((option) => option.value === "40")).toBe(true);
 });
 
-test("new radio action persists the displayed default", () => {
+test("new radio action waits for a function selection", () => {
   const ui = inspector("radio", {});
   ui.receive({ event: "didReceiveSettings", payload: { settings: {} } });
-  expect(ui.sent).toContainEqual(expect.objectContaining({ event: "setSettings", payload: { function: "tx.power.set", value: 25 } }));
+  expect(ui.elements.function.value).toBe("");
+  expect(ui.elements.function.options[0]).toEqual(new Option("Select a function", ""));
+  expect(ui.sent.some(message => message.event === "setSettings")).toBe(false);
   expect(ui.elements.splitModeSetting.hidden).toBe(true);
+  expect(ui.elements.powerSetting.hidden).toBe(true);
+  expect(ui.elements.displayNameSetting.hidden).toBe(true);
+  ui.elements.function.value = "tx.power.set";
+  ui.elements.function.onchange!();
   expect(ui.elements.powerSetting.hidden).toBe(false);
+  expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", payload: { function: "tx.power.set", value: 25 } });
+});
+
+test("legacy power setting without a function remains selected", () => {
+  const ui = inspector("radio", { value: 40 });
+  ui.receive({ event: "didReceiveSettings", payload: { settings: { value: 40 } } });
+  expect(ui.elements.function.value).toBe("tx.power.set");
+  expect(ui.elements.value.value).toBe("40");
+  expect(ui.sent.some(message => message.event === "setSettings")).toBe(false);
 });
 
 test("encoder selection and name survive settings and asynchronous discovery in both orders", () => {
@@ -112,7 +127,7 @@ test("Radio Command exposes and persists Swap MAIN/SUB and SPLIT modes", () => {
   const ui = inspector("radio", { function: "split", splitMode: "toggle" });
   ui.receive({ event: "didReceiveSettings", payload: { settings: { function: "split", splitMode: "toggle" } } });
   expect(ui.elements.function.options.map(option => option.value)).toEqual([
-    "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle"
+    "", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle"
   ]);
   expect(ui.elements.function.options.find(option => option.value === "filter.contour.toggle")?.text).toBe("CNTR Toggle");
   expect(ui.elements.powerSetting.hidden).toBe(true);

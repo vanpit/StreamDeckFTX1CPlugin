@@ -22,7 +22,7 @@
   function renderSettings() {
     if (radio) {
       byId("displayName").value = settings.displayName || "";
-      byId("function").value = settings.function || "tx.power.set";
+      byId("function").value = settings.function ?? (settings.value !== undefined ? "tx.power.set" : "");
       byId("splitMode").value = settings.splitMode || "toggle";
       const value = String(settings.value ?? 25);
       const select = byId("value");
@@ -78,15 +78,6 @@
       const message = JSON.parse(e.data);
       if (message.event === "didReceiveSettings") {
         settings = { ...message.payload.settings };
-        if (radio && (settings.function === undefined || settings.value === undefined)) {
-          settings.function = settings.function ?? "tx.power.set";
-          settings.value = settings.value ?? 25;
-          send("setSettings", settings);
-        }
-        if (radio && settings.splitMode === undefined) {
-          settings.splitMode = "toggle";
-          send("setSettings", settings);
-        }
         renderSettings();
         for (const id of settingIds) byId(id).disabled = false;
       }

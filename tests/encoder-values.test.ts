@@ -16,8 +16,8 @@ jest.mock("../src/runtime", () => {
 const percent = { rawMinimum: 0, rawMaximum: 255, format: "percent", unit: "%", direction: "ascending" };
 const capabilities = [
   { id: "tx.power", name: "TX power", parameter: "txPowerWatts", unit: "W", available: true },
-  { id: "main.volume", name: "MAIN volume", parameter: "mainVolumeLevel", unit: null, available: true },
-  { id: "sub.volume", name: "SUB volume", parameter: "subVolumeLevel", unit: null, available: true },
+  { id: "main.volume", name: "MAIN volume", shortName: "AF MAIN", parameter: "mainVolumeLevel", unit: null, available: true },
+  { id: "sub.volume", name: "SUB volume", shortName: "AF SUB", parameter: "subVolumeLevel", unit: null, available: true },
   { id: "main.rfGain", name: "MAIN RF", parameter: "mainRfGainLevel", unit: null, available: true, presentation: percent },
   { id: "sub.rfGain", name: "SUB RF", parameter: "subRfGainLevel", unit: null, available: true, presentation: percent },
   { id: "main.squelch", name: "MAIN SQL", parameter: "mainSquelchLevel", unit: null, available: true, presentation: percent },
@@ -64,7 +64,7 @@ beforeEach(() => {
 });
 
 test.each([
-  ["tx.power", "RF POWER", "25 W"], ["main.volume", "AF MAIN", "120"], ["sub.volume", "AF SUB", "90"],
+  ["tx.power", "RF POWER", "25 W"], ["main.volume", "VOL MAIN", "120"], ["sub.volume", "VOL SUB", "90"],
   ["main.rfGain", "RF MAIN", "50%"], ["sub.rfGain", "RF SUB", "51%"],
   ["main.squelch", "SQL MAIN", "51%"], ["sub.squelch", "SQL SUB", "51%"],
   ["nb.level", "NB", "OFF"], ["dnr.level", "DNR", "7"], ["proc.level", "PROC", "OFF"], ["dLevel", "D-LEVEL", "-2.5 dB"],
@@ -74,7 +74,7 @@ test.each([
   const action = new EncoderOverrideAction();
   action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
   await settle();
-  const label = [...image(key).matchAll(/<text x="72" y="([\d.]+)"[^>]*fill="#e8edf3">([^<]+)<\/text>/g)]
+  const label = [...image(key).matchAll(/<text x="72" y="([\d.]+)"[^>]*>([^<]+)<\/text>/g)]
     .filter(match => Number(match[1]) < 78).map(match => match[2]).join(" ");
   expect(label).toBe(name);
   expect(image(key)).toContain(`>${value}</text>`);
@@ -131,7 +131,7 @@ test.each([
       radioState.applyChanged({ contourPositionHz: frequency, contourLevelDb: level });
       await settle();
       const svg = image(key);
-      const valueLines = [...svg.matchAll(/<text x="72" y="(?:82|118)"[^>]*font-size="([\d.]+)"[^>]*fill="#f4ede0">([^<]+)<\/text>/g)];
+      const valueLines = [...svg.matchAll(/<text x="72" y="(?:82|118)"[^>]*font-size="([\d.]+)"[^>]*fill="#FFFFFF">([^<]+)<\/text>/g)];
       expect(valueLines.map((match) => match[2])).toEqual([
         `${frequency} Hz`, `${level > 0 ? "+" : ""}${level} dB`
       ]);
@@ -265,11 +265,11 @@ test("server changes, active assignment and DSP off state update independently a
   const action = new EncoderOverrideAction();
   action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
   await settle();
-  expect(image(key)).toContain('stop-color="#70449d"');
+  expect(image(key)).toContain('stop-color="#293F70"');
   jest.mocked(transport.request).mockResolvedValue({ type: "response", success: true });
   await action.onKeyDown({ action: key, payload: { settings: key.settings } } as unknown as KeyDownEvent<EncoderSettings>);
   expect(image(key)).toContain(">7</text>");
-  expect(image(key)).toContain('stop-color="#70449d"');
+  expect(image(key)).toContain('stop-color="#293F70"');
   radioState.applyChanged({ digitalNoiseReductionLevel: 6 });
   radioState.applyChanged({ digitalNoiseReductionLevel: 0, digitalNoiseReductionEnabled: false,
     encoder: { overrideActive: true, overrideFunction: "dnr.level" } });
@@ -277,7 +277,8 @@ test("server changes, active assignment and DSP off state update independently a
   expect(key.setImage).toHaveBeenCalledTimes(2);
   expect(image(key)).toContain(">Mine</text>");
   expect(image(key)).toContain(">OFF</text>");
-  expect(image(key)).toContain('fill="#d8dce2"');
+  expect(image(key)).toContain('fill="#C7F0DA">Mine</text>');
+  expect(image(key)).toContain('fill="#FFFFFF">OFF</text>');
   expect(image(key)).toContain('stroke="#e2a543"');
   expect(image(key)).toContain('stop-color="#855208"');
   radioState.applyChanged({ digitalNoiseReductionLevel: 3, digitalNoiseReductionEnabled: true });
@@ -288,9 +289,10 @@ test("server changes, active assignment and DSP off state update independently a
   await settle();
   radioState.applyChanged({ encoder: { overrideActive: false, overrideFunction: null } });
   await settle();
-  expect(image(key)).toContain('stroke="#3a3f46"');
-  expect(image(key)).toContain('stop-color="#70449d"');
-  expect(image(key)).toContain('fill="#d8dce2"');
+  expect(image(key)).toContain('stroke="#5A77B5"');
+  expect(image(key)).toContain('stop-color="#293F70"');
+  expect(image(key)).toContain('fill="#AABFF5">Mine</text>');
+  expect(image(key)).toContain('fill="#FFFFFF">OFF</text>');
   const count = key.setImage.mock.calls.length;
   radioState.applyChanged({ mainVolumeLevel: 99 });
   await settle();

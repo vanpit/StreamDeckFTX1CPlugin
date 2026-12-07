@@ -89,6 +89,15 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
     const value = powerValue(settings.value);
     const snapshot = radioState.getSnapshot();
     const appConnected = radioState.isApplicationConnected();
+    if (settings.function === "" || (settings.function === undefined && settings.value === undefined)) {
+      const svg = encoderSvg("Command", {
+        active: false, unavailable: false, connected: appConnected,
+        radioConnected: !!snapshot?.radioConnected, value: "-", error: false, kind: "radio"
+      });
+      await action.setState(0);
+      await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
+      return;
+    }
     if (settings.function === "split") {
       const svg = splitSvg(snapshot?.split ?? null, {
         connected: appConnected,
