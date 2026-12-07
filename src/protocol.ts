@@ -11,6 +11,8 @@ export type RadioState = Record<string, unknown> & {
   microphoneEqualizerEnabled?: boolean | null;
   amcLevel?: number | null;
   agcMode?: "OFF" | "FAST" | "MID" | "SLOW" | "AUTO" | null;
+  clarMode?: "OFF" | "RX" | "TX" | "RX/TX" | null;
+  clarOffsetHz?: number | null;
   encoder?: {
     overrideActive: boolean;
     overrideFunction: string | null;
@@ -72,6 +74,11 @@ export function encoderValue(info: EncoderFunction | undefined, raw: unknown): s
   if (!info) return undefined;
   if (info.id === "amc.level" && (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1 || raw > 100)) return undefined;
   if (info.id === "agc.mode" && (typeof raw !== "string" || !["OFF", "FAST", "MID", "SLOW", "AUTO"].includes(raw))) return undefined;
+  if (info.id === "clar.mode" && (typeof raw !== "string" || !["OFF", "RX", "TX", "RX/TX"].includes(raw))) return undefined;
+  if (info.id === "clar.offset") {
+    if (typeof raw !== "number" || !Number.isInteger(raw) || Math.abs(raw) > 9999) return undefined;
+    return `${raw > 0 ? "+" : ""}${raw} Hz`;
+  }
   if (typeof raw === "string") return info.presentation == null ? raw.trim() || undefined : undefined;
   if (typeof raw !== "boolean" && (typeof raw !== "number" || !Number.isFinite(raw))) return undefined;
   const presentation = info.presentation;

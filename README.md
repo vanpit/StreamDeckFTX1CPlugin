@@ -72,6 +72,7 @@ For Encoder Override:
 The encoder list is discovered from FTX1Control; use **Refresh available functions** to refresh availability. A cached list can be shown while disconnected.
 When available, **AGC** (`agc.mode`) displays the radio-confirmed AGC mode (OFF, FAST, MID, SLOW or AUTO), including while the override is inactive. The current-value display setting applies as for other encoder functions.
 **AMC LEVEL** (`amc.level`) shows the confirmed global AMC output level (1–100), including while the override is inactive. Zero is not an OFF state.
+**CLAR MODE** (`clar.mode`) and **CLAR OFFSET** (`clar.offset`) show the confirmed values for the selected MAIN/SUB side, including while inactive. Offset is signed in Hz, with zero shown as `0 Hz`.
 
 Values come from FTX1Control, not from plugin-predicted encoder changes. RF gain and squelch are displayed as rounded percentages using the discovered presentation range and direction. When a displayed value is unavailable or invalid, the key shows “-” in its value position; connection and availability details remain visible in the Property Inspector rather than as small text on the key. Hiding current-value display still hides the value placeholder. The application represents NB/DNR OFF as level 0 and does not retain a previous level. RF gain and squelch readings start unknown and are updated by CAT readings or reports; an encoder change may be published before the CAT write completes and invalidated if it fails.
 

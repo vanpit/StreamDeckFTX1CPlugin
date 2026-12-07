@@ -29,6 +29,8 @@ const capabilities = [
   { id: "filter.notch", name: "Manual NOTCH position", shortName: "NOTCH", parameter: "notchPositionHz", enabledParameter: "notchEnabled", unit: "Hz", available: true },
   { id: "filter.contour", name: "CONTOUR position", shortName: "CNTR", parameter: "contourPositionHz", enabledParameter: "contourEnabled", secondaryParameter: "contourLevelDb", unit: "Hz", available: true },
   { id: "agc.mode", name: "AGC mode", parameter: "agcMode", unit: null, available: true },
+  { id: "clar.mode", name: "CLAR MODE", shortName: "CLAR MODE", parameter: "clarMode", unit: null, available: true },
+  { id: "clar.offset", name: "CLAR OFFSET", shortName: "CLAR OFFSET", parameter: "clarOffsetHz", unit: "Hz", available: true },
   { id: "dLevel", name: "D-Level", parameter: "dLevel", unit: "dB", available: true },
   { id: "future", name: "Future", shortName: "NEW", parameter: "nested.value", unit: null, available: true },
   { id: "pinnedFrequency.select", name: "Pinned Frequency Selection", shortName: "PINS", parameter: "pinnedFrequencyValue", unit: null, available: true }
@@ -133,6 +135,25 @@ test("AGC displays confirmed modes before, during and after override, with unkno
   await settle();
   expect(image(key)).toContain(">-</text>");
   expect(image(key)).not.toContain(">FAST</text>");
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test.each([
+  ["clar.mode", "clarMode", [[null, "-"], ["OFF", "OFF"], ["RX", "RX"], ["TX", "TX"], ["RX/TX", "RX/TX"], ["BAD", "-"]]],
+  ["clar.offset", "clarOffsetHz", [[null, "-"], [-9990, "-9990 Hz"], [-10, "-10 Hz"], [0, "0 Hz"], [150, "+150 Hz"], [9990, "+9990 Hz"]]]
+])("%s displays AI updates even while inactive", async (id, field, values) => {
+  const key = makeKey({ function: id as string });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  for (const [raw, text] of values as [unknown, string][]) {
+    radioState.applyChanged({ [field as string]: raw });
+    await settle();
+    expect(image(key)).toContain(`>${text}</text>`);
+    if (text !== "-") expect(image(key)).toContain('stop-color="#293F70"');
+  }
+  radioState.applyChanged({ radioConnected: false });
+  await settle();
+  expect(image(key)).toContain(">-</text>");
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });
 
