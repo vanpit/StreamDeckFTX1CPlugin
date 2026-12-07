@@ -28,7 +28,7 @@ function inspector(kind: "radio" | "encoder", settings: object) {
   for (const match of html.matchAll(/<option value="(\d+)">(\d+) W<\/option>/g)) elements.value.add(new Option(`${match[2]} W`, match[1]));
   if (kind === "radio") {
     for (const match of html.matchAll(/<option value="([^"]*)">([^<]+)<\/option>/g)) {
-      if (["", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle", "filter.dnf.toggle"].includes(match[1])) elements.function.add(new Option(match[2], match[1]));
+      if (["", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle", "filter.dnf.toggle", "antenna.tune"].includes(match[1])) elements.function.add(new Option(match[2], match[1]));
       if (["toggle", "on", "off"].includes(match[1])) elements.splitMode.add(new Option(match[2], match[1]));
     }
   }
@@ -127,7 +127,7 @@ test("Radio Command exposes and persists Swap MAIN/SUB and SPLIT modes", () => {
   const ui = inspector("radio", { function: "split", splitMode: "toggle" });
   ui.receive({ event: "didReceiveSettings", payload: { settings: { function: "split", splitMode: "toggle" } } });
   expect(ui.elements.function.options.map(option => option.value)).toEqual([
-    "", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle", "filter.dnf.toggle"
+    "", "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle", "filter.dnf.toggle", "antenna.tune"
   ]);
   expect(ui.elements.function.options.find(option => option.value === "filter.contour.toggle")?.text).toBe("CNTR Toggle");
   expect(ui.elements.function.options.find(option => option.value === "filter.dnf.toggle")?.text).toBe("Auto DNF");
@@ -147,6 +147,18 @@ test("Radio Command exposes and persists Swap MAIN/SUB and SPLIT modes", () => {
   ui.elements.function.value = "filter.dnf.toggle";
   ui.elements.function.onchange!();
   expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", payload: { function: "filter.dnf.toggle" } });
+});
+
+test("Radio Command exposes ANT TUNE without power or split settings", () => {
+  const ui = inspector("radio", {});
+  ui.receive({ event: "didReceiveSettings", payload: { settings: {} } });
+  expect(ui.elements.function.options.find(option => option.value === "antenna.tune")?.text).toBe("ANT TUNE");
+
+  ui.elements.function.value = "antenna.tune";
+  ui.elements.function.onchange!();
+  expect(ui.elements.powerSetting.hidden).toBe(true);
+  expect(ui.elements.splitModeSetting.hidden).toBe(true);
+  expect(ui.sent.at(-1)).toMatchObject({ event: "setSettings", payload: { function: "antenna.tune" } });
 });
 
 test("encoder inspector discovers and persists AGC mode", () => {

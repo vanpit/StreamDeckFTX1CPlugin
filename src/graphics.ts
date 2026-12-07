@@ -11,8 +11,21 @@ type ButtonStyleOptions = {
   error: boolean;
 };
 
+type ButtonColors = {
+  background: readonly [string, string];
+  label: string;
+  border?: string;
+};
+
+type ButtonStyle = {
+  colors: ButtonColors;
+  muted: boolean;
+  special: boolean;
+};
+
 const palette = {
   radio: { background: ["#216c9c", "#163b59"], label: "#9CDDFF" },
+  antennaTune: { background: ["#98450f", "#5d2a10"], label: "#ffe8ce" },
   encoder: { background: ["#293F70", "#101B36"], label: "#AABFF5", border: "#5A77B5" },
   toggleActive: { background: ["#405B99", "#20345D"], label: "#C0D3FF", border: "#91B2FF" },
   encoderActive: { background: ["#855208", "#4b300b"], label: "#C7F0DA" },
@@ -20,7 +33,7 @@ const palette = {
   error: { background: ["#643333", "#352426"], label: "#e8edf3" }
 } as const;
 
-function buttonStyle(options: ButtonStyleOptions) {
+function buttonStyle(options: ButtonStyleOptions): ButtonStyle {
   const muted = !options.connected || !options.radioConnected || options.unavailable;
   const colors = options.error ? palette.error : muted ? palette.unavailable
     : options.kind === "toggle" && options.active ? palette.toggleActive
@@ -29,7 +42,7 @@ function buttonStyle(options: ButtonStyleOptions) {
   return { colors, muted, special: muted || options.error };
 }
 
-function buttonFrame(options: ButtonStyleOptions, style: ReturnType<typeof buttonStyle>): string {
+function buttonFrame(options: ButtonStyleOptions, style: ButtonStyle): string {
   const { colors, muted } = style;
   const border = options.error ? "#d94a4a" : muted ? "#7a7f87"
     : options.active ? (options.kind === "encoder" ? "#e2a543" : options.kind === "toggle" ? palette.toggleActive.border : "#38c978")
@@ -167,6 +180,17 @@ export function swapMainSubSvg(options: { connected: boolean; radioConnected: bo
     <text x="13" y="101" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="${style.colors.label}">SUB</text>
     <text x="131" y="101" text-anchor="end" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="${style.colors.label}">MAIN</text>
     <path d="M79 96H66M66 96l7-7M66 96l7 7" fill="none" stroke="#e8edf3" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+export function antennaTuneSvg(options: { connected: boolean; radioConnected: boolean }): string {
+  const frameOptions = { ...options, kind: "radio" as const, active: false, unavailable: false, error: false };
+  const style = buttonStyle(frameOptions);
+  const frameStyle = style.muted ? style : { ...style, colors: palette.antennaTune };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+    ${buttonFrame(frameOptions, frameStyle)}
+    <text x="72" y="64" text-anchor="middle" font-family="Arial,sans-serif" font-size="32" font-weight="700" fill="${frameStyle.colors.label}">ANT</text>
+    <text x="72" y="102" text-anchor="middle" font-family="Arial,sans-serif" font-size="32" font-weight="700" fill="${frameStyle.colors.label}">TUNE</text>
   </svg>`;
 }
 

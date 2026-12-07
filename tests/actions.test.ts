@@ -116,6 +116,25 @@ describe("action settings and commands", () => {
     expect(key.showAlert).not.toHaveBeenCalled();
   });
 
+  test("Radio Command renders ANT TUNE in orange and sends one command", async () => {
+    const settings = { function: "antenna.tune" };
+    const key = makeKey(settings);
+    const action = new RadioCommandAction();
+    action.onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
+    await new Promise((resolve) => setImmediate(resolve));
+    const svg = keyImage(key);
+    expect(svg).toContain('stop-color="#98450f"');
+    expect(svg).toContain('stop-color="#5d2a10"');
+    expect([...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1])).toEqual(["ANT", "TUNE"]);
+    expect(svg.match(/<text[^>]*fill="#ffe8ce"/g)).toHaveLength(2);
+
+    await action.onKeyDown({ action: key, payload: { settings } } as unknown as KeyDownEvent<RadioCommandSettings>);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("command", { command: "antenna.tune" }, 12000);
+    expect(key.showAlert).not.toHaveBeenCalled();
+    action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<RadioCommandSettings>);
+  });
+
   test.each([
     [{ function: "split" }, { command: "split.toggle" }],
     [{ function: "split", splitMode: "toggle" }, { command: "split.toggle" }],

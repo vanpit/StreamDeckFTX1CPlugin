@@ -1,7 +1,7 @@
 import { action, KeyDownEvent, SingletonAction, WillAppearEvent, WillDisappearEvent, KeyAction, DidReceiveSettingsEvent } from "@elgato/streamdeck";
 import streamDeck from "@elgato/streamdeck";
 import { errorText } from "../transport";
-import { encoderSvg, filterToggleSvg, powerSvg, splitSvg, swapMainSubSvg } from "../graphics";
+import { antennaTuneSvg, encoderSvg, filterToggleSvg, powerSvg, splitSvg, swapMainSubSvg } from "../graphics";
 import { stateValue } from "../protocol";
 import { radioState, transport } from "../runtime";
 
@@ -55,6 +55,8 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
         await transport.request("command", { command: "tx.power.set", value }, 12000);
       } else if (settings.function === "vfo.swap" || settings.function === "trx.side.toggle") {
         await transport.request("command", { command: settings.function }, 12000);
+      } else if (settings.function === "antenna.tune") {
+        await transport.request("command", { command: "antenna.tune" }, 12000);
       } else if (settings.function === "split") {
         const mode = settings.splitMode === undefined ? "toggle" : settings.splitMode;
         const fields = mode === "toggle" ? { command: "split.toggle" }
@@ -95,6 +97,15 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
         radioConnected: !!snapshot?.radioConnected, value: "-", error: false, kind: "radio"
       });
       await action.setState(0);
+      await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
+      return;
+    }
+    if (settings.function === "antenna.tune") {
+      await action.setState(0);
+      const svg = antennaTuneSvg({
+        connected: appConnected,
+        radioConnected: !!snapshot?.radioConnected
+      });
       await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
       return;
     }
