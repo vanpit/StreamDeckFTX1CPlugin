@@ -110,8 +110,21 @@ export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
     const percent = encoderShowsUnknown(settings.function, functionInfo);
     const formattedValue = (percent && !radioState.hasFreshEncoderFunctions() ? undefined : encoderValue(functionInfo, rawValue))
       ?? "-";
-    const value = settings.function && offValueFunctions.has(settings.function) &&
-      (formattedValue === "0" || formattedValue === "0%") ? "OFF" : formattedValue;
+    const filterPositionOff = (settings.function === "filter.notch" || settings.function === "filter.contour")
+      && stateValue(snapshot, functionInfo?.enabledParameter) === false;
+    const filterPositionOn = settings.function === "filter.contour"
+      && stateValue(snapshot, functionInfo?.enabledParameter) === true;
+    const secondaryRaw = filterPositionOn && connected && radioConnected
+      ? stateValue(snapshot, functionInfo?.secondaryParameter) : undefined;
+    const secondaryValue = typeof secondaryRaw === "number" && Number.isFinite(secondaryRaw)
+      ? `${secondaryRaw > 0 ? "+" : ""}${Number.isInteger(secondaryRaw) ? secondaryRaw : secondaryRaw.toFixed(1)} dB`
+      : "-";
+    const levelOff = !!settings.function && offValueFunctions.has(settings.function)
+      && (formattedValue === "0" || formattedValue === "0%");
+    const value = filterPositionOff || levelOff ? "OFF" : formattedValue;
+    const valueLines = filterPositionOn && !levelOff
+      ? [formattedValue, secondaryValue] as const
+      : undefined;
     const pinNotSelected = stateValue(snapshot, "pinnedFrequencySelected") === false;
     const pinListEmpty = stateValue(snapshot, "pinnedFrequencyCount") === 0;
     const showValue = settings.showValue !== false &&
@@ -122,7 +135,8 @@ export class EncoderOverrideAction extends SingletonAction<EncoderSettings> {
       unavailable,
       connected,
       radioConnected,
-      value: showValue ? value : undefined,
+      value: showValue && !valueLines ? value : undefined,
+      valueLines: showValue ? valueLines : undefined,
       showValue,
       disabled,
       error: false

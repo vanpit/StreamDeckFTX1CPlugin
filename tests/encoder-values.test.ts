@@ -25,6 +25,8 @@ const capabilities = [
   { id: "nb.level", name: "Noise blanker", shortName: "NB", parameter: "noiseBlankerLevel", enabledParameter: "noiseBlankerEnabled", unit: null, available: true },
   { id: "dnr.level", name: "Digital noise reduction", parameter: "digitalNoiseReductionLevel", enabledParameter: "digitalNoiseReductionEnabled", unit: null, available: true },
   { id: "proc.level", name: "Speech processor", shortName: "PROC", parameter: "processorLevel", enabledParameter: "processorEnabled", unit: null, available: true, presentation: { ...percent, rawMaximum: 100 } },
+  { id: "filter.notch", name: "Manual NOTCH position", shortName: "NOTCH", parameter: "notchPositionHz", enabledParameter: "notchEnabled", unit: "Hz", available: true },
+  { id: "filter.contour", name: "CONTOUR position", shortName: "CNTR", parameter: "contourPositionHz", enabledParameter: "contourEnabled", secondaryParameter: "contourLevelDb", unit: "Hz", available: true },
   { id: "dLevel", name: "D-Level", parameter: "dLevel", unit: "dB", available: true },
   { id: "future", name: "Future", shortName: "NEW", parameter: "nested.value", unit: null, available: true },
   { id: "pinnedFrequency.select", name: "Pinned Frequency Selection", shortName: "PINS", parameter: "pinnedFrequencyValue", unit: null, available: true }
@@ -34,6 +36,7 @@ const snapshot = {
   mainRfGainLevel: 128, subRfGainLevel: 129, mainSquelchLevel: 130, subSquelchLevel: 131,
   noiseBlankerLevel: 0, noiseBlankerEnabled: false, digitalNoiseReductionLevel: 7,
   digitalNoiseReductionEnabled: true, processorLevel: 0, processorEnabled: false, dLevel: -2.5, nested: { value: false },
+  notchPositionHz: 0, notchEnabled: false, contourPositionHz: 0, contourEnabled: false, contourLevelDb: -15,
   pinnedFrequencyValue: "SP8KAF", pinnedFrequencySelected: true, pinnedFrequencyCount: 1,
   encoder: { overrideActive: false, overrideFunction: null }
 };
@@ -99,6 +102,48 @@ test.each([
   action.onDidReceiveSettings({ action: key, payload: { settings: key.settings } } as unknown as DidReceiveSettingsEvent<EncoderSettings>);
   await settle();
   expect(image(key)).not.toContain(">OFF</text>");
+  action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
+});
+
+test.each([
+  ["filter.notch", "notchPositionHz", "notchEnabled", "NOTCH"],
+  ["filter.contour", "contourPositionHz", "contourEnabled", "CNTR"]
+])("%s follows radio position and enabled state without a local button value", async (id, positionField, enabledField, label) => {
+  const key = makeKey({ function: id });
+  const action = new EncoderOverrideAction();
+  action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
+  await settle();
+  expect(image(key)).toContain(`>${label}</text>`);
+  expect(image(key)).toContain(">OFF</text>");
+  expect(image(key)).not.toContain(">0 Hz</text>");
+
+  radioState.applyChanged({ [positionField]: 1950, [enabledField]: true,
+    encoder: { overrideActive: true, overrideFunction: id } });
+  await settle();
+  expect(image(key)).toContain(">1950 Hz</text>");
+  expect(image(key)).toContain('stroke="#4a91ff"');
+
+  if (id === "filter.contour") {
+    expect(image(key)).toContain(">-15 dB</text>");
+    expect(image(key)).not.toContain("1950 Hz · -15 dB");
+    for (const [frequency, level] of [[1250, -15], [3200, 10]] as const) {
+      radioState.applyChanged({ contourPositionHz: frequency, contourLevelDb: level });
+      await settle();
+      const svg = image(key);
+      const valueLines = [...svg.matchAll(/<text x="72" y="(?:82|118)"[^>]*font-size="([\d.]+)"[^>]*fill="#8bbcff">([^<]+)<\/text>/g)];
+      expect(valueLines.map((match) => match[2])).toEqual([
+        `${frequency} Hz`, `${level > 0 ? "+" : ""}${level} dB`
+      ]);
+      expect(valueLines.every((match) => Number(match[1]) > 24)).toBe(true);
+      if (level > 0) expect(Number(valueLines[1][1])).toBe(30);
+    }
+  }
+
+  radioState.applyChanged({ [positionField]: 0, [enabledField]: false,
+    encoder: { overrideActive: false, overrideFunction: null } });
+  await settle();
+  expect(image(key)).toContain(">OFF</text>");
+  expect(image(key)).not.toContain(">0 Hz</text>");
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
 });
 

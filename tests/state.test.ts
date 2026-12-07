@@ -125,6 +125,12 @@ describe("SharedRadioState", () => {
     expect(encoderDisplayName({ id: "future", name: "Long", available: true })).toBe("Long");
   });
 
+  test("uses the compact CONTOUR label on a Stream Deck key", () => {
+    expect(encoderDisplayName({
+      id: "filter.contour", name: "CONTOUR position", shortName: "CNTR", available: true
+    })).toBe("CNTR");
+  });
+
   test("prefers server short names for known functions too", () => {
     expect(encoderDisplayName({ id: "main.volume", name: "MAIN volume", shortName: "AF", available: true })).toBe("AF");
     expect(encoderDisplayName({ id: "pinnedFrequency.select", name: "Pinned Frequency Selection", shortName: "PINS", available: true })).toBe("PINS");

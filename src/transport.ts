@@ -159,7 +159,7 @@ export class FtxTransport {
             !("name" in item) || typeof item.name !== "string" || !("available" in item) || typeof item.available !== "boolean") {
           throw new Error("Invalid encoder capability entry");
         }
-        for (const field of ["parameter", "shortName", "unit", "enabledParameter"] as const) {
+        for (const field of ["parameter", "shortName", "unit", "enabledParameter", "secondaryParameter"] as const) {
           const value = (item as Record<string, unknown>)[field];
           if (value !== undefined && value !== null && typeof value !== "string") {
             throw new Error(`Invalid encoder capability ${field}`);

@@ -54,6 +54,20 @@ function encoderName(name: string, hasValue: boolean): string {
   ).join("");
 }
 
+function fitFontSize(text: string, maxFontSize: number): number {
+  return Math.min(maxFontSize, maxFontSize * 118 / Math.max(118, textWidth(text, maxFontSize)));
+}
+
+function encoderValueLines(name: string, lines: readonly [string, string], disabled: boolean): string {
+  const labelSize = fitFontSize(name, 19);
+  const frequencySize = fitFontSize(lines[0], 30);
+  const levelSize = fitFontSize(lines[1], 30);
+  const valueColor = disabled ? "#7a8796" : "#8bbcff";
+  return `<text x="72" y="34" text-anchor="middle" font-family="Arial,sans-serif" font-size="${labelSize}" font-weight="700" fill="#e8edf3">${escapeXml(name)}</text>
+    <text x="72" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="${frequencySize}" font-weight="700" fill="${valueColor}">${escapeXml(lines[0])}</text>
+    <text x="72" y="118" text-anchor="middle" font-family="Arial,sans-serif" font-size="${levelSize}" font-weight="700" fill="${valueColor}">${escapeXml(lines[1])}</text>`;
+}
+
 export function powerSvg(value: number | null, options: { active: boolean; unavailable: boolean; connected: boolean; radioConnected: boolean; error: boolean; name?: string }): string {
   const border = options.error ? "#d94a4a" : !options.connected || !options.radioConnected ? "#7a7f87" : options.active ? "#38c978" : "#3a3f46";
   const accent = value === 100 ? "#f08a24" : "#dce3ea";
@@ -66,8 +80,16 @@ export function powerSvg(value: number | null, options: { active: boolean; unava
   </svg>`;
 }
 
-export function encoderSvg(name: string, options: { active: boolean; unavailable: boolean; connected: boolean; radioConnected: boolean; value?: string; showValue?: boolean; disabled?: boolean; error: boolean }): string {
+export function encoderSvg(name: string, options: { active: boolean; unavailable: boolean; connected: boolean; radioConnected: boolean; value?: string; valueLines?: readonly [string, string]; showValue?: boolean; disabled?: boolean; error: boolean }): string {
   const border = options.error ? "#d94a4a" : !options.connected || !options.radioConnected ? "#7a7f87" : options.active ? "#4a91ff" : "#3a3f46";
+  const multilineValues = options.showValue === false ? undefined : options.valueLines;
+  if (multilineValues) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+    <rect width="144" height="144" rx="18" fill="#20242a"/>
+    <rect x="5" y="5" width="134" height="134" rx="14" fill="none" stroke="${border}" stroke-width="${options.active ? 7 : 3}"/>
+    ${encoderValueLines(name, multilineValues, !!options.disabled)}
+  </svg>`;
+  }
   const maxFontSize = 30;
   const displayValue = options.showValue === false ? undefined : options.value?.trim() || "-";
   const valueFontSize = displayValue ? Math.min(maxFontSize, maxFontSize * 118 / Math.max(118, textWidth(displayValue, maxFontSize))) : maxFontSize;
@@ -76,6 +98,21 @@ export function encoderSvg(name: string, options: { active: boolean; unavailable
     <rect x="5" y="5" width="134" height="134" rx="14" fill="none" stroke="${border}" stroke-width="${options.active ? 7 : 3}"/>
     ${encoderName(name, !!displayValue)}
     ${displayValue ? `<text x="72" y="108" text-anchor="middle" font-family="Arial,sans-serif" font-size="${valueFontSize}" font-weight="700" fill="${options.disabled ? "#7a8796" : "#8bbcff"}">${escapeXml(displayValue)}</text>` : ""}
+  </svg>`;
+}
+
+export function filterToggleSvg(name: string, enabled: boolean | null,
+  options: { connected: boolean; radioConnected: boolean }): string {
+  const active = enabled === true;
+  const border = !options.connected || !options.radioConnected ? "#7a7f87" : active ? "#38c978" : "#3a3f46";
+  const accent = active ? "#38c978" : "#bfc7d1";
+  const state = enabled === null ? "-" : active ? "ON" : "OFF";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+    <rect width="144" height="144" rx="18" fill="#20242a"/>
+    <rect x="5" y="5" width="134" height="134" rx="14" fill="none" stroke="${border}" stroke-width="${active ? 7 : 3}"/>
+    <text x="72" y="34" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="#e8edf3">${escapeXml(name)}</text>
+    <text x="72" y="61" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#bfc7d1">Toggle</text>
+    <text x="72" y="111" text-anchor="middle" font-family="Arial,sans-serif" font-size="36" font-weight="700" fill="${accent}">${state}</text>
   </svg>`;
 }
 

@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { encoderSvg, powerSvg, splitSvg, swapMainSubSvg } from "../src/graphics";
+import { encoderSvg, filterToggleSvg, powerSvg, splitSvg, swapMainSubSvg } from "../src/graphics";
 
 const connected = { active: false, unavailable: false, connected: true, radioConnected: true, error: false };
 
@@ -78,6 +78,33 @@ test("encoder values fit callsigns with prefixes and suffixes and retain the enc
   expect(svg).not.toContain('<circle cx="72" cy="127" r="7"');
   expect(svg).not.toContain("M72 121V127L77 130");
   expect(svg).toContain('stroke="#4a91ff"');
+});
+
+test("NOTCH and CONTOUR toggles render the name, Toggle and ON/OFF on separate lines", () => {
+  for (const [name, enabled, state] of [["NOTCH", false, "OFF"], ["CNTR", true, "ON"]] as const) {
+    const svg = filterToggleSvg(name, enabled, { connected: true, radioConnected: true });
+    const lines = [...svg.matchAll(/<text x="72" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)];
+    expect(lines.map((match) => match[2])).toEqual([name, "Toggle", state]);
+    expect(lines.map((match) => Number(match[1]))).toEqual([34, 61, 111]);
+    expect(svg).toContain(`stroke="${enabled ? "#38c978" : "#3a3f46"}"`);
+  }
+});
+
+test("CONTOUR frequency and signed level fit independently on separate lines", () => {
+  const active = encoderSvg("CNTR", {
+    ...connected, active: true, valueLines: ["3200 Hz", "+10 dB"]
+  });
+  const valueLines = [...active.matchAll(/<text x="72" y="(?:82|118)"[^>]*font-size="([\d.]+)"[^>]*fill="#8bbcff">([^<]+)<\/text>/g)];
+  expect(valueLines.map((match) => match[2])).toEqual(["3200 Hz", "+10 dB"]);
+  expect(valueLines.every((match) => Number(match[1]) > 24)).toBe(true);
+  expect(Number(valueLines[1][1])).toBe(30);
+  expect(active).toContain('stroke="#4a91ff"');
+
+  const disabled = encoderSvg("CNTR", { ...connected, disabled: true, value: "OFF" });
+  expect(disabled).toContain(">CNTR</text>");
+  expect(disabled).toContain(">OFF</text>");
+  expect(disabled).not.toContain("3200 Hz");
+  expect(disabled).not.toContain("+10 dB");
 });
 
 test("empty encoder values show a hyphen and leave the display name above it", () => {

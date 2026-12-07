@@ -28,7 +28,7 @@ function inspector(kind: "radio" | "encoder", settings: object) {
   for (const match of html.matchAll(/<option value="(\d+)">(\d+) W<\/option>/g)) elements.value.add(new Option(`${match[2]} W`, match[1]));
   if (kind === "radio") {
     for (const match of html.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)) {
-      if (["tx.power.set", "vfo.swap", "split"].includes(match[1])) elements.function.add(new Option(match[2], match[1]));
+      if (["tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle"].includes(match[1])) elements.function.add(new Option(match[2], match[1]));
       if (["toggle", "on", "off"].includes(match[1])) elements.splitMode.add(new Option(match[2], match[1]));
     }
   }
@@ -111,7 +111,10 @@ test("encoder list displays the plugin's stable-ID label and preserves IDs", () 
 test("Radio Command exposes and persists Swap MAIN/SUB and SPLIT modes", () => {
   const ui = inspector("radio", { function: "split", splitMode: "toggle" });
   ui.receive({ event: "didReceiveSettings", payload: { settings: { function: "split", splitMode: "toggle" } } });
-  expect(ui.elements.function.options.map(option => option.value)).toEqual(["tx.power.set", "vfo.swap", "split"]);
+  expect(ui.elements.function.options.map(option => option.value)).toEqual([
+    "tx.power.set", "vfo.swap", "trx.side.toggle", "split", "filter.notch.toggle", "filter.contour.toggle"
+  ]);
+  expect(ui.elements.function.options.find(option => option.value === "filter.contour.toggle")?.text).toBe("CNTR Toggle");
   expect(ui.elements.powerSetting.hidden).toBe(true);
   expect(ui.elements.splitModeSetting.hidden).toBe(false);
 

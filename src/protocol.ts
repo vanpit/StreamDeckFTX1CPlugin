@@ -6,6 +6,7 @@ export type RadioState = Record<string, unknown> & {
   txPowerWatts: number | null;
   maxTxPowerWatts: number | null;
   split?: boolean;
+  transmitSide?: "MAIN" | "SUB" | null;
   encoder?: {
     overrideActive: boolean;
     overrideFunction: string | null;
@@ -22,6 +23,7 @@ export type EncoderFunction = {
   shortName?: string | null;
   unit?: string | null;
   enabledParameter?: string | null;
+  secondaryParameter?: string | null;
   presentation?: {
     format: string;
     rawMinimum: number;

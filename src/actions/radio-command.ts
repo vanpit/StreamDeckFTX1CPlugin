@@ -1,7 +1,8 @@
 import { action, KeyDownEvent, SingletonAction, WillAppearEvent, WillDisappearEvent, KeyAction, DidReceiveSettingsEvent } from "@elgato/streamdeck";
 import streamDeck from "@elgato/streamdeck";
 import { errorText } from "../transport";
-import { powerSvg, splitSvg } from "../graphics";
+import { encoderSvg, filterToggleSvg, powerSvg, splitSvg } from "../graphics";
+import { stateValue } from "../protocol";
 import { radioState, transport } from "../runtime";
 
 export type RadioCommandSettings = {
@@ -52,8 +53,8 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
         const value = powerValue(settings.value);
         if (value === null) throw new Error("Invalid or missing TX power value (expected integer 5-100 W)");
         await transport.request("command", { command: "tx.power.set", value }, 12000);
-      } else if (settings.function === "vfo.swap") {
-        await transport.request("command", { command: "vfo.swap" }, 12000);
+      } else if (settings.function === "vfo.swap" || settings.function === "trx.side.toggle") {
+        await transport.request("command", { command: settings.function }, 12000);
       } else if (settings.function === "split") {
         const mode = settings.splitMode === undefined ? "toggle" : settings.splitMode;
         const fields = mode === "toggle" ? { command: "split.toggle" }
@@ -62,6 +63,8 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
               : null;
         if (!fields) throw new Error(`Invalid SPLIT mode: ${String(mode)}`);
         await transport.request("command", fields, 12000);
+      } else if (settings.function === "filter.notch.toggle" || settings.function === "filter.contour.toggle") {
+        await transport.request("command", { command: settings.function }, 12000);
       } else {
         throw new Error(`Unsupported radio command: ${String(settings.function)}`);
       }
@@ -101,6 +104,27 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
     if (settings.function === "vfo.swap") {
       await action.setState(0);
       await action.setImage("imgs/swap-main-sub");
+      return;
+    }
+    if (settings.function === "trx.side.toggle") {
+      const side = appConnected && snapshot?.radioConnected
+        && (snapshot.transmitSide === "MAIN" || snapshot.transmitSide === "SUB") ? snapshot.transmitSide : undefined;
+      const svg = encoderSvg("TRX", {
+        active: false, unavailable: false, connected: appConnected,
+        radioConnected: !!snapshot?.radioConnected, value: side, error: false
+      });
+      await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
+      return;
+    }
+    if (settings.function === "filter.notch.toggle" || settings.function === "filter.contour.toggle") {
+      const notch = settings.function === "filter.notch.toggle";
+      const enabledValue = stateValue(snapshot, notch ? "notchEnabled" : "contourEnabled");
+      const enabled = typeof enabledValue === "boolean" ? enabledValue : null;
+      const svg = filterToggleSvg(notch ? "NOTCH" : "CNTR", enabled, {
+        connected: appConnected,
+        radioConnected: !!snapshot?.radioConnected
+      });
+      await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
       return;
     }
     await action.setState(0);

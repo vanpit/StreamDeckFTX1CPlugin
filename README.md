@@ -58,6 +58,7 @@ For Radio Command, select the command:
 
  - **Set TX Power**: choose one of the preset power values and optionally set a custom display name.
  - **Swap MAIN/SUB**: send one swap request on each press.
+ - **Toggle TRX Side**: switch the transmit side between MAIN and SUB; the key shows the radio-confirmed side, or `-` when unknown. The radio must not be transmitting.
  - **SPLIT**: select **Toggle**, **ON**, or **OFF**. The key icon reflects the last radio-confirmed SPLIT state.
 
 For Encoder Override:

@@ -1,7 +1,7 @@
 import { RadioCommandAction } from "../src/actions/radio-command";
 import { EncoderOverrideAction } from "../src/actions/encoder-override";
 import { radioState, transport } from "../src/runtime";
-import type { DidReceiveSettingsEvent, KeyDownEvent, WillAppearEvent } from "@elgato/streamdeck";
+import type { DidReceiveSettingsEvent, KeyDownEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
 import type { RadioCommandSettings } from "../src/actions/radio-command";
 import type { EncoderSettings } from "../src/actions/encoder-override";
 
@@ -110,6 +110,53 @@ describe("action settings and commands", () => {
     expect(key.showOk).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ["filter.notch.toggle", { command: "filter.notch.toggle" }],
+    ["filter.contour.toggle", { command: "filter.contour.toggle" }],
+    ["trx.side.toggle", { command: "trx.side.toggle" }]
+  ])("Radio Command sends the %s request to the server", async (functionId, fields) => {
+    const key = makeKey({});
+    await new RadioCommandAction().onKeyDown({
+      action: key, payload: { settings: { function: functionId } }
+    } as unknown as KeyDownEvent<RadioCommandSettings>);
+    expect(request).toHaveBeenCalledWith("command", fields, 12000);
+    expect(key.showAlert).not.toHaveBeenCalled();
+  });
+
+  test.each(["MAIN", "SUB", null] as const)("renders TRX side %s from radio state", async (side) => {
+    const key = makeKey({ function: "trx.side.toggle" });
+    const action = new RadioCommandAction();
+    jest.mocked(radioState.getSnapshot).mockReturnValue({
+      radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, transmitSide: side
+    });
+    action.onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
+    await new Promise((resolve) => setImmediate(resolve));
+    const svg = Buffer.from(key.setImage.mock.calls.at(-1)![0].split(",")[1], "base64").toString();
+    expect([...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]))
+      .toEqual(["TRX", side ?? "-"]);
+    action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<RadioCommandSettings>);
+  });
+
+  test("refreshes TRX after a radio state notification and on disconnect", async () => {
+    const key = makeKey({ function: "trx.side.toggle" });
+    const action = new RadioCommandAction();
+    const notify = jest.mocked(radioState.subscribe).mock.calls.at(-1)![0];
+    action.onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
+    const snapshot = { radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, transmitSide: "SUB" as const };
+    jest.mocked(radioState.getSnapshot).mockReturnValue(snapshot);
+    notify(snapshot);
+    await new Promise((resolve) => setImmediate(resolve));
+    let svg = Buffer.from(key.setImage.mock.calls.at(-1)![0].split(",")[1], "base64").toString();
+    expect(svg).toContain(">SUB</text>");
+    jest.mocked(radioState.getSnapshot).mockReturnValue({ ...snapshot, radioConnected: false });
+    notify({ ...snapshot, radioConnected: false });
+    await new Promise((resolve) => setImmediate(resolve));
+    svg = Buffer.from(key.setImage.mock.calls.at(-1)![0].split(",")[1], "base64").toString();
+    expect(svg).toContain(">-</text>");
+    expect(svg).not.toContain(">SUB</text>");
+    action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<RadioCommandSettings>);
+  });
+
   test("Radio Command alerts on invalid SPLIT mode without sending a command", async () => {
     const key = makeKey({});
     await new RadioCommandAction().onKeyDown({
@@ -131,6 +178,37 @@ describe("action settings and commands", () => {
     action.onDidReceiveSettings({ action: key, payload: { settings: { function: "split" } } } as unknown as DidReceiveSettingsEvent<RadioCommandSettings>);
     await new Promise((resolve) => setImmediate(resolve));
     expect(key.setImage).toHaveBeenLastCalledWith("imgs/split-on");
+  });
+
+  test.each([
+    ["filter.notch.toggle", "notchEnabled", "NOTCH"],
+    ["filter.contour.toggle", "contourEnabled", "CNTR"]
+  ])("renders %s from confirmed radio state", async (functionId, enabledField, label) => {
+    const key = makeKey({ function: functionId });
+    const action = new RadioCommandAction();
+    jest.mocked(radioState.getSnapshot).mockReturnValue({
+      radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, split: false,
+      [enabledField]: false
+    });
+    action.onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
+    await new Promise((resolve) => setImmediate(resolve));
+    let svg = Buffer.from(key.setImage.mock.calls.at(-1)![0].split(",")[1], "base64").toString();
+    let lines = [...svg.matchAll(/<text x="72" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)];
+    expect(lines.map((match) => match[2])).toEqual([label, "Toggle", "OFF"]);
+    expect(lines.map((match) => Number(match[1]))).toEqual([34, 61, 111]);
+
+    jest.mocked(radioState.getSnapshot).mockReturnValue({
+      radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, split: false,
+      [enabledField]: true
+    });
+    action.onDidReceiveSettings({
+      action: key, payload: { settings: { function: functionId } }
+    } as unknown as DidReceiveSettingsEvent<RadioCommandSettings>);
+    await new Promise((resolve) => setImmediate(resolve));
+    svg = Buffer.from(key.setImage.mock.calls.at(-1)![0].split(",")[1], "base64").toString();
+    lines = [...svg.matchAll(/<text x="72" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)];
+    expect(lines.map((match) => match[2])).toEqual([label, "Toggle", "ON"]);
+    action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<RadioCommandSettings>);
   });
 
   test("renders the swap icon when MAIN/SUB swap is selected", async () => {
