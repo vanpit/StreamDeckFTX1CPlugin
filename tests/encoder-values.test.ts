@@ -74,11 +74,12 @@ test.each([
   const action = new EncoderOverrideAction();
   action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
   await settle();
-  const label = [...image(key).matchAll(/fill="#e8edf3">([^<]+)<\/text>/g)].map(match => match[1]).join(" ");
+  const label = [...image(key).matchAll(/<text x="72" y="([\d.]+)"[^>]*fill="#e8edf3">([^<]+)<\/text>/g)]
+    .filter(match => Number(match[1]) < 78).map(match => match[2]).join(" ");
   expect(label).toBe(name);
   expect(image(key)).toContain(`>${value}</text>`);
   if (["sub.squelch", "tx.power", "main.volume", "future"].includes(id)) {
-    const valueSize = image(key).match(/font-size="([\d.]+)"[^>]*fill="#(?:8bbcff|7a8796)"/);
+    const valueSize = image(key).match(/<text x="72" y="108"[^>]*font-size="([\d.]+)"/);
     expect(Number(valueSize?.[1])).toBe(30);
   }
   action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<EncoderSettings>);
@@ -121,7 +122,7 @@ test.each([
     encoder: { overrideActive: true, overrideFunction: id } });
   await settle();
   expect(image(key)).toContain(">1950 Hz</text>");
-  expect(image(key)).toContain('stroke="#4a91ff"');
+  expect(image(key)).toContain('stroke="#e2a543"');
 
   if (id === "filter.contour") {
     expect(image(key)).toContain(">-15 dB</text>");
@@ -130,7 +131,7 @@ test.each([
       radioState.applyChanged({ contourPositionHz: frequency, contourLevelDb: level });
       await settle();
       const svg = image(key);
-      const valueLines = [...svg.matchAll(/<text x="72" y="(?:82|118)"[^>]*font-size="([\d.]+)"[^>]*fill="#8bbcff">([^<]+)<\/text>/g)];
+      const valueLines = [...svg.matchAll(/<text x="72" y="(?:82|118)"[^>]*font-size="([\d.]+)"[^>]*fill="#f4ede0">([^<]+)<\/text>/g)];
       expect(valueLines.map((match) => match[2])).toEqual([
         `${frequency} Hz`, `${level > 0 ? "+" : ""}${level} dB`
       ]);
@@ -154,7 +155,7 @@ test("PINS shows the server-provided callsign or MHz value independently of over
   await settle();
   expect(image(key)).toContain(">SP8KAF</text>");
   expect(image(key)).toContain(">PINS</text>");
-  expect(image(key)).not.toContain('stroke="#4a91ff"');
+  expect(image(key)).not.toContain('stroke="#e2a543"');
 
   radioState.applyChanged({ pinnedFrequencyValue: "EA8/SP8KAF/P" });
   await settle();
@@ -162,7 +163,7 @@ test("PINS shows the server-provided callsign or MHz value independently of over
   radioState.applyChanged({ encoder: { overrideActive: true, overrideFunction: "pinnedFrequency.select" } });
   await settle();
   expect(image(key)).toContain(">EA8/SP8KAF/P</text>");
-  expect(image(key)).toContain('stroke="#4a91ff"');
+  expect(image(key)).toContain('stroke="#e2a543"');
   radioState.applyChanged({ encoder: { overrideActive: false, overrideFunction: null } });
   await settle();
   expect(image(key)).toContain(">EA8/SP8KAF/P</text>");
@@ -201,7 +202,7 @@ test("percent values update from state, retain raw values and clear on disconnec
   radioState.applyChanged({ mainRfGainLevel: 255, encoder: { overrideActive: true, overrideFunction: "main.rfGain" } });
   await settle();
   expect(image(key)).toContain(">100%</text>");
-  expect(image(key)).toContain('stroke="#4a91ff"');
+  expect(image(key)).toContain('stroke="#e2a543"');
   expect(radioState.getSnapshot()?.mainRfGainLevel).toBe(255);
   radioState.applyChanged({ radioConnected: false });
   await settle();
@@ -264,9 +265,11 @@ test("server changes, active assignment and DSP off state update independently a
   const action = new EncoderOverrideAction();
   action.onWillAppear({ action: key } as unknown as WillAppearEvent<EncoderSettings>);
   await settle();
+  expect(image(key)).toContain('stop-color="#70449d"');
   jest.mocked(transport.request).mockResolvedValue({ type: "response", success: true });
   await action.onKeyDown({ action: key, payload: { settings: key.settings } } as unknown as KeyDownEvent<EncoderSettings>);
   expect(image(key)).toContain(">7</text>");
+  expect(image(key)).toContain('stop-color="#70449d"');
   radioState.applyChanged({ digitalNoiseReductionLevel: 6 });
   radioState.applyChanged({ digitalNoiseReductionLevel: 0, digitalNoiseReductionEnabled: false,
     encoder: { overrideActive: true, overrideFunction: "dnr.level" } });
@@ -274,12 +277,20 @@ test("server changes, active assignment and DSP off state update independently a
   expect(key.setImage).toHaveBeenCalledTimes(2);
   expect(image(key)).toContain(">Mine</text>");
   expect(image(key)).toContain(">OFF</text>");
-  expect(image(key)).toContain('fill="#7a8796"');
-  expect(image(key)).toContain('stroke="#4a91ff"');
+  expect(image(key)).toContain('fill="#d8dce2"');
+  expect(image(key)).toContain('stroke="#e2a543"');
+  expect(image(key)).toContain('stop-color="#855208"');
+  radioState.applyChanged({ digitalNoiseReductionLevel: 3, digitalNoiseReductionEnabled: true });
+  await settle();
+  expect(image(key)).toContain(">3</text>");
+  expect(image(key)).toContain('stop-color="#855208"');
+  radioState.applyChanged({ digitalNoiseReductionLevel: 0, digitalNoiseReductionEnabled: false });
+  await settle();
   radioState.applyChanged({ encoder: { overrideActive: false, overrideFunction: null } });
   await settle();
   expect(image(key)).toContain('stroke="#3a3f46"');
-  expect(image(key)).toContain('fill="#7a8796"');
+  expect(image(key)).toContain('stop-color="#70449d"');
+  expect(image(key)).toContain('fill="#d8dce2"');
   const count = key.setImage.mock.calls.length;
   radioState.applyChanged({ mainVolumeLevel: 99 });
   await settle();

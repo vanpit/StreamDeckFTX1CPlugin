@@ -1,7 +1,7 @@
 import { action, KeyDownEvent, SingletonAction, WillAppearEvent, WillDisappearEvent, KeyAction, DidReceiveSettingsEvent } from "@elgato/streamdeck";
 import streamDeck from "@elgato/streamdeck";
 import { errorText } from "../transport";
-import { encoderSvg, filterToggleSvg, powerSvg, splitSvg } from "../graphics";
+import { encoderSvg, filterToggleSvg, powerSvg, splitSvg, swapMainSubSvg } from "../graphics";
 import { stateValue } from "../protocol";
 import { radioState, transport } from "../runtime";
 
@@ -90,20 +90,17 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
     const snapshot = radioState.getSnapshot();
     const appConnected = radioState.isApplicationConnected();
     if (settings.function === "split") {
-      if (typeof snapshot?.split === "boolean" && appConnected && snapshot.radioConnected) {
-        await action.setImage(snapshot.split ? "imgs/split-on" : "imgs/split-off");
-      } else {
-        const svg = splitSvg(snapshot?.split ?? null, {
-          connected: appConnected,
-          radioConnected: !!snapshot?.radioConnected
-        });
-        await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
-      }
+      const svg = splitSvg(snapshot?.split ?? null, {
+        connected: appConnected,
+        radioConnected: !!snapshot?.radioConnected
+      });
+      await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
       return;
     }
     if (settings.function === "vfo.swap") {
       await action.setState(0);
-      await action.setImage("imgs/swap-main-sub");
+      const svg = swapMainSubSvg({ connected: appConnected, radioConnected: !!snapshot?.radioConnected });
+      await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
       return;
     }
     if (settings.function === "trx.side.toggle") {
@@ -111,7 +108,7 @@ export class RadioCommandAction extends SingletonAction<RadioCommandSettings> {
         && (snapshot.transmitSide === "MAIN" || snapshot.transmitSide === "SUB") ? snapshot.transmitSide : undefined;
       const svg = encoderSvg("TRX", {
         active: false, unavailable: false, connected: appConnected,
-        radioConnected: !!snapshot?.radioConnected, value: side, error: false
+        radioConnected: !!snapshot?.radioConnected, value: side, error: false, kind: "radio"
       });
       await action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
       return;

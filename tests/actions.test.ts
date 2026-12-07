@@ -1,7 +1,7 @@
 import { RadioCommandAction } from "../src/actions/radio-command";
 import { EncoderOverrideAction } from "../src/actions/encoder-override";
 import { radioState, transport } from "../src/runtime";
-import type { DidReceiveSettingsEvent, KeyDownEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
+import type { KeyDownEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
 import type { RadioCommandSettings } from "../src/actions/radio-command";
 import type { EncoderSettings } from "../src/actions/encoder-override";
 
@@ -172,12 +172,24 @@ describe("action settings and commands", () => {
     const action = new RadioCommandAction();
     action.onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(key.setImage).toHaveBeenCalledWith("imgs/split-off");
+    let svg = keyImage(key);
+    expect(svg).toContain(">OFF</text>");
+    expect(svg).toContain('stop-color="#216c9c"');
+    await action.onKeyDown({ action: key, payload: { settings: { function: "split" } } } as unknown as KeyDownEvent<RadioCommandSettings>);
+    expect(keyImage(key)).toBe(svg);
 
     jest.mocked(radioState.getSnapshot).mockReturnValue({ radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, split: true });
-    action.onDidReceiveSettings({ action: key, payload: { settings: { function: "split" } } } as unknown as DidReceiveSettingsEvent<RadioCommandSettings>);
+    const notify = jest.mocked(radioState.subscribe).mock.calls.at(-1)![0];
+    notify(null);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(key.setImage).toHaveBeenLastCalledWith("imgs/split-on");
+    svg = keyImage(key);
+    expect(svg).toContain(">ON</text>");
+    expect(svg).toContain('stop-color="#19683f"');
+    jest.mocked(radioState.getSnapshot).mockReturnValue({ radioConnected: false, txPowerWatts: null, maxTxPowerWatts: null, split: true });
+    notify(null);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(keyImage(key)).toContain('stop-color="#30353c"');
+    action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<RadioCommandSettings>);
   });
 
   test.each([
@@ -196,18 +208,21 @@ describe("action settings and commands", () => {
     let lines = [...svg.matchAll(/<text x="72" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)];
     expect(lines.map((match) => match[2])).toEqual([label, "Toggle", "OFF"]);
     expect(lines.map((match) => Number(match[1]))).toEqual([34, 61, 111]);
+    expect(svg).toContain('stop-color="#216c9c"');
+    await action.onKeyDown({ action: key, payload: { settings: { function: functionId } } } as unknown as KeyDownEvent<RadioCommandSettings>);
+    expect(keyImage(key)).toBe(svg);
 
     jest.mocked(radioState.getSnapshot).mockReturnValue({
       radioConnected: true, txPowerWatts: 25, maxTxPowerWatts: 100, split: false,
       [enabledField]: true
     });
-    action.onDidReceiveSettings({
-      action: key, payload: { settings: { function: functionId } }
-    } as unknown as DidReceiveSettingsEvent<RadioCommandSettings>);
+    const notify = jest.mocked(radioState.subscribe).mock.calls.at(-1)![0];
+    notify(null);
     await new Promise((resolve) => setImmediate(resolve));
     svg = Buffer.from(key.setImage.mock.calls.at(-1)![0].split(",")[1], "base64").toString();
     lines = [...svg.matchAll(/<text x="72" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)];
     expect(lines.map((match) => match[2])).toEqual([label, "Toggle", "ON"]);
+    expect(svg).toContain('stop-color="#19683f"');
     action.onWillDisappear({ action: key } as unknown as WillDisappearEvent<RadioCommandSettings>);
   });
 
@@ -215,9 +230,14 @@ describe("action settings and commands", () => {
     const key = makeKey({ function: "vfo.swap" });
     await new RadioCommandAction().onWillAppear({ action: key } as unknown as WillAppearEvent<RadioCommandSettings>);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(key.setImage).toHaveBeenCalledWith("imgs/swap-main-sub");
+    expect(keyImage(key)).toContain("M66 52H79");
+    expect(keyImage(key)).toContain('stop-color="#216c9c"');
   });
 });
+
+function keyImage(key: ReturnType<typeof makeKey>): string {
+  return Buffer.from(key.setImage.mock.calls.at(-1)![0].split(",")[1], "base64").toString();
+}
 
 function makeKey(settings: object) {
   return {
