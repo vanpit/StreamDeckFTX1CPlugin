@@ -268,7 +268,8 @@ export class FtxTransport {
       this.recordError(error.message);
       pending.reject(error);
     } else if (pending.fields.command === "encoder.override.set" &&
-        (message.type !== "response" || !data || typeof data !== "object" || !("status" in data) || data.status !== "active" || !("function" in data) || data.function !== pending.fields.value)) {
+        (message.type !== "response" || !data || typeof data !== "object" || !("status" in data) ||
+          (data.status !== "cleared" && (data.status !== "active" || !("function" in data) || data.function !== pending.fields.value)))) {
       const error = new Error(`Request ${message.requestId}: invalid encoder override response`);
       this.recordError(error.message);
       pending.reject(error);

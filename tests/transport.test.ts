@@ -20,7 +20,8 @@ describe("FTX1Control transport against protocol simulator", () => {
   let transport: FtxTransport;
   let state: SharedRadioState;
   let messages: Record<string, unknown>[];
-  let mode: "success" | "reject" | "terminal-failure" | "silent" | "invalid-split-result" | "invalid-swap-result";
+  let mode: "success" | "reject" | "terminal-failure" | "silent" | "invalid-split-result" | "invalid-swap-result" |
+    "encoder-cleared" | "encoder-invalid";
   let splitState: boolean;
 
   beforeEach(async () => {
@@ -61,6 +62,10 @@ describe("FTX1Control transport against protocol simulator", () => {
           } else if (message.command === "vfo.swap") {
             reply({ type: "response", requestId: message.requestId, success: true, data: { status: "accepted" } });
             reply({ type: "command.result", requestId: message.requestId, success: true, data: { mainSubSwapped: mode !== "invalid-swap-result" } });
+          } else if (mode === "encoder-cleared") {
+            reply({ type: "response", requestId: message.requestId, success: true, data: { status: "cleared" } });
+          } else if (mode === "encoder-invalid") {
+            reply({ type: "response", requestId: message.requestId, success: true, data: { status: "unknown" } });
           } else {
             reply({ type: "response", requestId: message.requestId, success: true, data: { status: "active", function: message.value } });
           }
@@ -147,6 +152,18 @@ describe("FTX1Control transport against protocol simulator", () => {
     const result = await transport.request("command", { command: "encoder.override.set", value });
     expect(result).toMatchObject({ type: "response", success: true, data: { status: "active", function: value } });
     expect(messages.at(-1)).toMatchObject({ command: "encoder.override.set", value });
+  });
+
+  test("accepts a cleared encoder override response when the same function is pressed again", async () => {
+    mode = "encoder-cleared";
+    const result = await transport.request("command", { command: "encoder.override.set", value: "dnr.level" });
+    expect(result).toMatchObject({ type: "response", success: true, data: { status: "cleared" } });
+    expect(transport.getDiagnostics().lastError ?? "").not.toContain("invalid encoder override response");
+  });
+
+  test("rejects an encoder override response with an unknown status", async () => {
+    mode = "encoder-invalid";
+    await expect(transport.request("command", { command: "encoder.override.set", value: "dnr.level" })).rejects.toThrow("invalid encoder override response");
   });
 
   test("waits for confirmed SPLIT and MAIN/SUB command results", async () => {
